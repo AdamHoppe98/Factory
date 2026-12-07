@@ -9,7 +9,11 @@ from unittest import mock
 import urllib.error
 import urllib.request
 
-from main import make_server, build_prompt, parse_status
+from main import make_server, build_prompt, parse_status, agent_command, run_check
+import main
+
+# Quiet request logs, so the runner's 30-line `checks` output shows the test result.
+main.Handler.log_message = lambda self, *args: None
 
 FAKE_AGENT = """#!/bin/sh
 # Fake agent. FAKE_MODE: success | fail | timeout.
@@ -93,7 +97,8 @@ class RunnerTest(unittest.TestCase):
         sh("git", "push", "-q", "origin", "main", cwd=self.repo)
         self.env = {
             "RUNNER_REPO_ROOT": self.repo,
-            "RUNNER_WORKTREES_DIR": os.path.join(t, "worktrees"),
+            "RUNNER_CHECKOUTS_DIR": os.path.join(t, "checkouts"),
+            "RUNNER_SANDBOX": "off",  # the docker path is tested by hand, see sandbox/README.md
             "RUNNER_LOGS_DIR": os.path.join(t, "logs"),
             "RUNNER_AGENT_CMD": agent,
             "RUNNER_TIMEOUT": "30",
@@ -155,7 +160,7 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(run["state"], "done", run)
         self.assertEqual((run["summary"], run["tests"]), ("Built it", "ran ok"))
         self.assertIn("agent output line", run["log_tail"])
-        wt = os.path.join(self.env["RUNNER_WORKTREES_DIR"], "issue-7")
+        wt = os.path.join(self.env["RUNNER_CHECKOUTS_DIR"], "issue-7")
         self.assertTrue(os.path.isdir(wt))
         branch = subprocess.run(["git", "rev-parse", "--abbrev-ref", "HEAD"], cwd=wt,
                                 capture_output=True, text=True).stdout.strip()
@@ -318,10 +323,58 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(call(self.srv.base, "POST", "/runs", {"issue": 8})[0], 409)
         self.wait_done(run_id)
 
-    def test_worktree_reused(self):
-        self.wait_done(self.start())
-        run = self.wait_done(self.start())  # second run, same issue
+    def test_second_run_continues_pushed_branch(self):
+        first = self.run_with_output(
+            '```json\n{"status": "question", "summary": "s", "question": "q"}\n```')
+        self.assertEqual(first["state"], "question", first)
+        os.environ["FAKE_OUTPUT"] = ""
+        run = self.wait_done(self.start())  # after the answer, same issue
         self.assertEqual(run["state"], "done", run)
+        log = subprocess.run(["git", "log", "--format=%s", "issue-7"], cwd=self.origin,
+                             capture_output=True, text=True).stdout.split("\n")
+        self.assertEqual(log[:2], ["fake work", "fake work"])  # both runs' commits
+
+    def test_checkout_has_no_remote(self):
+        self.wait_done(self.start())
+        wt = os.path.join(self.env["RUNNER_CHECKOUTS_DIR"], "issue-7")
+        remotes = subprocess.run(["git", "remote"], cwd=wt, capture_output=True, text=True).stdout
+        self.assertEqual(remotes.strip(), "")
+
+    def test_checks_ignore_uncommitted_files(self):
+        # A failing test the agent left uncommitted must not fail the runner's check.
+        os.environ["PASSING"] = PASSING_TEST
+        os.environ["FAILING"] = FAILING_TEST
+        run = self.run_script("printf '%s' \"$PASSING\" > test_new.py; git add test_new.py; "
+                              "printf '%s' \"$FAILING\" > test_loose.py")
+        self.assertEqual(run["state"], "done", run)
+        self.assertNotIn("test_loose", run["checks"][0]["output"])
+
+    def test_sandbox_without_token_is_stuck(self):
+        os.environ["RUNNER_SANDBOX"] = "docker"
+        os.environ.pop("RUNNER_AGENT_CMD")
+        with mock.patch.dict(os.environ, {"CLAUDE_CODE_OAUTH_TOKEN": ""}):
+            run = self.wait_done(self.start())
+        self.assertEqual(run["state"], "stuck")
+        self.assertIn("CLAUDE_CODE_OAUTH_TOKEN", run["summary"])
+        self.assertFalse(self.branch_pushed())
+
+    def test_sandbox_commands(self):
+        os.environ["RUNNER_SANDBOX"] = "docker"
+        os.environ.pop("RUNNER_AGENT_CMD")
+        cmd = agent_command("/x/issue-7", "factory-run-abc")
+        self.assertEqual(cmd[:2], ["docker", "run"])
+        self.assertIn("factory-sandbox", cmd)
+        self.assertIn("/x/issue-7:/work", cmd)
+        self.assertIn("CLAUDE_CODE_OAUTH_TOKEN", cmd)  # name only: the value stays in the env
+        self.assertNotIn("CLAUDE_CODE_OAUTH_TOKEN=", " ".join(cmd))
+        with mock.patch("main.subprocess.run") as run:
+            run.return_value = subprocess.CompletedProcess([], 0, "ok", "")
+            check = run_check("tests", ["python3", "-m", "unittest"], "/c/runner", 5, root="/c")
+        full = run.call_args[0][0]
+        self.assertEqual(full[full.index("--network") + 1], "none")
+        self.assertIn("/c:/work", full)
+        self.assertEqual(full[full.index("-w") + 1], "/work/runner")
+        self.assertEqual(check["status"], "passed")
 
     def test_unknown_run_404(self):
         self.assertEqual(call(self.srv.base, "GET", "/runs/nope")[0], 404)
