@@ -129,6 +129,7 @@ Required, in this order, after Basic B:
 - [x] **T3.2** Safe agent: the agent runs in its own container on a closed Docker network that reaches only the model. Only the runner holds the GitHub token and pushes. (The runner's configurable agent command from T2.2 is where this plugs in.)
 
 Extensions: Adam picks after Basic B.
+- [~] **T3.3** wow-ui-source for the agent (not on the assignment's list, Adam's pick): a read-only copy of the `forever` branch of Gethe/wow-ui-source, cloned and updated on the Mac and mounted at `/ref/wow-ui-source` in the agent container, so the agent can verify WoW APIs without network.
 - Memory in Neo4j (n8n reads and writes it; vector search and graph; the refine step uses it).
 - MCP tool `search_past_tasks` for the agent (n8n MCP Server Trigger, with authentication).
 - AI review of each PR against the acceptance criteria (a different model if possible; advisory only).
