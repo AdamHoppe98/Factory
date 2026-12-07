@@ -5,6 +5,7 @@ import tempfile
 import threading
 import time
 import unittest
+from unittest import mock
 import urllib.error
 import urllib.request
 
@@ -21,10 +22,15 @@ case "$FAKE_MODE" in
 esac
 echo built > built.txt
 git add built.txt
-git commit -q --allow-empty -m "fake work"
+# FAKE_SCRIPT: extra shell commands (create and `git add` files) before the commit.
+[ -n "$FAKE_SCRIPT" ] && eval "$FAKE_SCRIPT"
+[ "$FAKE_MODE" = nocommit ] || git commit -q --allow-empty -m "fake work"
 printf '%s\\n' "${FAKE_OUTPUT:-$DONE_BLOCK}"
 """
 
+
+PASSING_TEST = "import unittest\nclass T(unittest.TestCase):\n    def test_ok(self):\n        self.assertTrue(True)\n"
+FAILING_TEST = PASSING_TEST.replace("assertTrue(True)", "fail('boom')")
 
 DONE = '```json\n{"status": "done", "summary": "Built it", "question": "", "tests": "ran ok"}\n```'
 
@@ -73,6 +79,18 @@ class RunnerTest(unittest.TestCase):
         with open(agent, "w") as f:
             f.write(FAKE_AGENT)
         os.chmod(agent, 0o755)
+        # Fake Lua checker on PATH: fails when the file contains SYNTAX_ERROR.
+        os.makedirs(os.path.join(t, "bin"))
+        checker = os.path.join(t, "bin", "luajit")
+        with open(checker, "w") as f:
+            f.write('#!/bin/sh\n! grep -q SYNTAX_ERROR "$2" || { echo "bad syntax in $2"; exit 1; }\n')
+        os.chmod(checker, 0o755)
+        # An existing test file on main, so tests can modify it.
+        with open(os.path.join(self.repo, "test_old.py"), "w") as f:
+            f.write(PASSING_TEST)
+        sh("git", "add", "test_old.py", cwd=self.repo)
+        sh("git", "commit", "-q", "-m", "add test_old", cwd=self.repo)
+        sh("git", "push", "-q", "origin", "main", cwd=self.repo)
         self.env = {
             "RUNNER_REPO_ROOT": self.repo,
             "RUNNER_WORKTREES_DIR": os.path.join(t, "worktrees"),
@@ -82,6 +100,8 @@ class RunnerTest(unittest.TestCase):
             "FAKE_MODE": "success",
             "DONE_BLOCK": DONE,
             "FAKE_OUTPUT": "",
+            "FAKE_SCRIPT": "",
+            "PATH": os.path.join(t, "bin") + os.pathsep + os.environ["PATH"],
             "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "t@example.com",
             "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "t@example.com",
         }
@@ -165,6 +185,84 @@ class RunnerTest(unittest.TestCase):
     def run_with_output(self, output):
         os.environ["FAKE_OUTPUT"] = output
         return self.wait_done(self.start())
+
+    def run_script(self, script, mode="success"):
+        os.environ["FAKE_SCRIPT"] = script
+        os.environ["FAKE_MODE"] = mode
+        return self.wait_done(self.start())
+
+    def check(self, run, name):
+        return [c["status"] for c in run["checks"] if c["name"] == name]
+
+    def test_no_commits_is_stuck(self):
+        run = self.run_script("", mode="nocommit")
+        self.assertEqual(run["state"], "stuck")
+        self.assertEqual(run["summary"], "Agent reported done but made no commits.")
+        self.assertFalse(self.branch_pushed())
+
+    def test_new_fields_default(self):
+        run = self.run_with_output(
+            '```json\n{"status": "question", "summary": "s", "question": "q"}\n```')
+        self.assertEqual((run["checks"], run["flagged"], run["flag_reasons"]), ([], False, []))
+
+    def test_factory_change_runs_tests(self):
+        os.environ["PASSING"] = PASSING_TEST
+        run = self.run_script("printf '%s' \"$PASSING\" > test_new.py; git add test_new.py")
+        self.assertEqual(run["state"], "done", run)
+        self.assertEqual([(c["name"], c["status"]) for c in run["checks"]], [("tests", "passed")])
+        self.assertIn("unittest", run["checks"][0]["command"])
+        self.assertIn("Ran", run["checks"][0]["output"])
+        self.assertFalse(run["flagged"])  # a new test file is not flagged
+        self.assertTrue(self.branch_pushed())
+
+    def test_failing_tests_stuck_not_pushed(self):
+        os.environ["PASSING"] = FAILING_TEST
+        run = self.run_script("printf '%s' \"$PASSING\" > test_new.py; git add test_new.py")
+        self.assertEqual(run["state"], "stuck")
+        self.assertEqual(run["summary"], "Runner checks failed: tests")
+        self.assertEqual(run["checks"][0]["status"], "failed")
+        self.assertIn("boom", run["checks"][0]["output"])
+        self.assertFalse(self.branch_pushed())
+
+    def test_lua_change_with_checker(self):
+        script = "mkdir -p projects/AdamAddon; echo 'x = 1' > projects/AdamAddon/a.lua; git add projects"
+        run = self.run_script(script)
+        self.assertEqual(run["state"], "done", run)
+        self.assertEqual(self.check(run, "lua-syntax"), ["passed"])
+        bad = script.replace("x = 1", "SYNTAX_ERROR")
+        run = self.run_script(bad.replace("a.lua", "b.lua"))
+        self.assertEqual(run["state"], "stuck")
+        self.assertEqual(run["summary"], "Runner checks failed: lua-syntax")
+        self.assertIn("bad syntax", [c for c in run["checks"] if c["name"] == "lua-syntax"][0]["output"])
+
+    def test_lua_without_checker_is_skipped(self):
+        script = "mkdir -p projects/AdamAddon; echo 'x = 1' > projects/AdamAddon/a.lua; git add projects"
+        with mock.patch("main.shutil.which", return_value=None):
+            run = self.run_script(script)
+        self.assertEqual(run["state"], "done", run)
+        self.assertEqual(self.check(run, "lua-syntax"), ["skipped"])
+        self.assertTrue(self.branch_pushed())
+
+    def test_modified_test_file_is_flagged_but_pushed(self):
+        run = self.run_script("echo '# edit' >> test_old.py; git add test_old.py")
+        self.assertEqual(run["state"], "done", run)
+        self.assertTrue(run["flagged"])
+        self.assertIn("test_old.py", run["flag_reasons"][0])
+        self.assertTrue(self.branch_pushed())
+
+    def test_deleted_test_file_is_flagged(self):
+        run = self.run_script("git rm -q test_old.py")
+        self.assertEqual(run["state"], "done", run)
+        self.assertTrue(run["flagged"])
+
+    def test_github_change_is_flagged(self):
+        run = self.run_script("mkdir -p .github; echo x > .github/ci.yml; git add .github")
+        self.assertEqual(run["state"], "done", run)
+        self.assertTrue(run["flagged"])
+        self.assertIn(".github/ci.yml", run["flag_reasons"][0])
+
+    def test_unflagged_plain_change(self):
+        self.assertFalse(self.wait_done(self.start())["flagged"])
 
     def test_question_status_pushes(self):
         run = self.run_with_output(
