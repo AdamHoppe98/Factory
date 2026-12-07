@@ -52,6 +52,7 @@ One entry per task that goes through the factory. This is the raw material for t
 | 2026-11-25 | #30 Runner reads prompt from origin/main | factory | B | Merged (PR #31) | 0 | Approved, merged, restarted the runner (twice). | Idea came from a gap found in #28. |
 | 2026-12-07 | #32 Runner checks the agent's work (T3.1) | factory | B | Merged (PR #34) | 0 | Commented the 2 rules the spec lost, approved at once (before spec 2), merged. | The comment reached the agent as Q&A, so both rules were built. `checks` came back as a list, not text, so WF4 (#33) had to be fixed. |
 | 2026-12-07 | #35 Rested area icon | projects/AdamAddon | B | Merged (PR #36) | 0 | Approved and merged. | First run with the T3.1 checks: runner-run `luajit` syntax check passed and appeared in the PR. |
+| 2026-12-07 | #38 Track a buff on party tanks | projects/AdamAddon | B + sandbox | PR #39 in Your QA | 0 | Answered the spec's gaps in one comment (placement, combat, no tank), approved. | First factory run inside the T3.2 sandbox. All three answers were followed. |
 
 ### #25 – question → answer loop (T2.6 test)
 - Adam's answer → WF1b `Approved` (23 s) → WF2 v2 run (28 s) → `Your QA` with PR #26 (1 min 40 s). The agent used the answer (it listed defaults, as Adam asked). The setup (spec and question) was hand-made, and the rest was real.
@@ -81,3 +82,10 @@ One entry per task that goes through the factory. This is the raw material for t
 - **Agent:** copied the `PvPFlag.lua` pattern (module, mover, preview, settings page), `IsResting()` + `PLAYER_UPDATE_RESTING`, Blizzard's `UI-StateIcon` texture. Still couldn't check API names against `wow-ui-source`.
 - **Runner checks:** `lua-syntax: passed (luajit -b …)` in the PR body. No factory tests (only `projects/` changed) and not flagged, both correct. This is the end-to-end proof for T3.1.
 - **Review (Claude):** small finding, `order = 29` is the same as `ItemText`. Harmless, since the menu has a tie-breaker.
+
+### #38 – Track a buff on party tanks (AdamAddon, first run in the sandbox)
+- **Timeline:** Ideas 09:50 → spec 09:51 → Adam's comment 09:55 → Building 09:56 → PR #39 at 09:58. About 8 minutes.
+- **Spec (qwen3:8b):** right goal, but it didn't say where the tracker shows, what "alert" means, or what happens with no tank role (Classic often has none). Claude pointed out the gaps, and Adam answered all three in one comment before approving.
+- **Agent (in the sandbox):** 538-line `Features/TrackPartyBuff.lua`. It followed all three answers (movable display like Tracked/Missing Buffs, checks only outside combat, nothing shown without a tank) and reused the secret-aura guards from `MissingBuffs`. It ran `luajit` itself, which it can only do in the container.
+- **Sandbox evidence:** during the run the proxy saw only `api.anthropic.com`. The checkout has no remote, the runner pushed `issue-38`, and the runner-run `lua-syntax` check passed.
+- **Takeaway:** pointing out the spec's gaps before approval took one comment and saved a `question` round trip.
