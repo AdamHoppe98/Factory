@@ -5,16 +5,21 @@ Endpoints:
   GET  /runs/{id}   run state, branch, summary, question, tests, log_tail
   GET  /health      200 {"status": "ok"}
 
-A run executes in a background thread: git worktree runner/worktrees/issue-N
-on branch issue-N, the prompt from prompts/agent.md, then the agent command
-(`claude -p` by default). On exit code 0 the runner reads the last ```json block
+A run executes in a background thread: a fresh checkout runner/checkouts/issue-N
+on branch issue-N (fetched from the runner's own repo, with no remote), the prompt
+from prompts/agent.md, then the agent. By default the agent runs in a Docker
+container on the closed network factory-sandbox (see sandbox/), where it reaches
+only the model API through the egress proxy. The runner then fetches issue-N back
+into its own repo and pushes it from there: the agent never holds a GitHub token,
+and the runner never runs git inside the agent's checkout after the agent touched it. On exit code 0 the runner reads the last ```json block
 in the log: {"status": "done|question|stuck", "summary", "question", "tests"}.
 done and question -> branch pushed to origin, state set to the status.
 stuck, a missing or invalid block, an unknown status, a non-zero exit, a timeout
 or a push failure -> state "stuck".
 State lives in memory and is saved to runner/state/runs.json.
 
-Runner checks (only when the agent reports "done"; they run before the push):
+Runner checks (only when the agent reports "done"; they run before the push, on a
+clean checkout of the fetched commit, in a container with no network at all):
   1. No commits on issue-N vs the base (origin/main, else main) -> "stuck",
      "Agent reported done but made no commits".
   2. Changed files outside projects/ (factory) -> `python3 -m unittest`
@@ -34,10 +39,14 @@ Flagged only warns: the run is still pushed and ends "done".
 Env vars (all optional, defaults in brackets):
   RUNNER_PORT           HTTP port [8787]
   RUNNER_STATE_DIR      folder for runs.json [runner/state]
-  RUNNER_AGENT_CMD      replaces `claude -p`, prompt on stdin [unset: `claude -p`]
+  RUNNER_SANDBOX        "docker" or "off" (agent and checks on the host) [docker]
+  RUNNER_AGENT_IMAGE    image for agent and checks [factory-agent]
+  CLAUDE_CODE_OAUTH_TOKEN  passed into the agent container (`claude setup-token`)
+  RUNNER_AGENT_CMD      host command that replaces the agent, prompt on stdin
+                        (tests and debugging; bypasses the sandbox) [unset]
   RUNNER_TIMEOUT        run timeout in seconds [1800]
   RUNNER_REPO_ROOT      repo the worktrees are made from [parent of runner/]
-  RUNNER_WORKTREES_DIR  where worktrees are created [runner/worktrees]
+  RUNNER_CHECKOUTS_DIR  where run checkouts are created [runner/checkouts]
   RUNNER_LOGS_DIR       where run logs are written [runner/logs]
 """
 import json
@@ -63,6 +72,15 @@ LOG_TAIL_LINES = 30
 TEST_TIMEOUT = 5 * 60
 LUA_TIMEOUT = 60
 ADDON_DIR = "projects/AdamAddon/"
+SANDBOX_NETWORK = "factory-sandbox"
+PROXY_URL = "http://factory-proxy:3128"
+# Hardening for every container: no Linux capabilities, no privilege gain, a read-only
+# image, and limits so a runaway agent can't take the Mac down.
+CONTAINER_FLAGS = [
+    "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--read-only",
+    "--tmpfs", "/tmp:exec", "--tmpfs", "/home/agent:uid=1500,gid=1500",
+    "--pids-limit", "512", "--memory", "4g",
+]
 # File operations and local git only. No push, no network (no WebFetch/curl).
 ALLOWED_TOOLS = ",".join([
     "Read", "Edit", "Write", "Glob", "Grep",
@@ -101,36 +119,91 @@ def build_prompt(run):
     return re.sub(r"\{\{(\w+)\}\}", lambda m: values.get(m.group(1), m.group(0)), text)
 
 
-def agent_command():
+def sandboxed():
+    return (os.environ.get("RUNNER_SANDBOX") or "docker") != "off"
+
+
+def agent_image():
+    return os.environ.get("RUNNER_AGENT_IMAGE") or "factory-agent"
+
+
+def docker_run(name, path, network, workdir="/work", extra=()):
+    """`docker run` prefix: only `path` is mounted (at /work)."""
+    return (["docker", "run", "--rm", "--name", name, "--network", network]
+            + CONTAINER_FLAGS + list(extra)
+            + ["-v", "%s:/work" % os.path.abspath(path), "-w", workdir, agent_image()])
+
+
+def agent_command(path, name):
     cmd = os.environ.get("RUNNER_AGENT_CMD")
     if cmd:
         return shlex.split(cmd)
-    return ["claude", "-p", "--model", "sonnet", "--allowedTools", ALLOWED_TOOLS]
+    if not sandboxed():
+        return ["claude", "-p", "--model", "sonnet", "--allowedTools", ALLOWED_TOOLS]
+    env = ["-i", "-e", "CLAUDE_CODE_OAUTH_TOKEN", "-e", "HTTPS_PROXY=" + PROXY_URL,
+           "-e", "HTTP_PROXY=" + PROXY_URL, "-e", "DISABLE_AUTOUPDATER=1",
+           "-e", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"]
+    # The container is the boundary now, so no tool allowlist: the agent may chain
+    # commands, run tests and so on, but it can't reach anything but the model.
+    return docker_run(name, path, SANDBOX_NETWORK, extra=env) + [
+        "claude", "-p", "--model", "sonnet", "--dangerously-skip-permissions"]
 
 
 def git(args, cwd):
     return subprocess.run(["git"] + args, cwd=cwd, capture_output=True, text=True)
 
 
-def ensure_worktree(issue, path):
-    """Reuse an existing worktree, else create it. Returns an error string or None."""
-    if os.path.isdir(path):
-        return None
+def ref_exists(ref, cwd):
+    return git(["rev-parse", "--verify", "--quiet", ref + "^{commit}"], cwd).returncode == 0
+
+
+def base_ref(root):
+    """The base the run starts from and is compared with."""
+    return "refs/remotes/origin/main" if ref_exists("refs/remotes/origin/main", root) else "refs/heads/main"
+
+
+def fresh_checkout(path, branch, start, base):
+    """A new repo at path with `branch` at `start` and `main` at `base`, fetched from
+    the runner's own repo. It has no remote, so nothing in it can reach GitHub.
+    Returns an error string or None."""
     root = repo_root()
-    branch = "issue-%s" % issue
+    shutil.rmtree(path, ignore_errors=True)
+    os.makedirs(path)
+    git(["init", "-q", "-b", "factory-init"], path)
+    r = git(["fetch", "-q", "--no-tags", root,
+             "%s:refs/heads/%s" % (start, branch), "%s:refs/heads/main" % base], path)
+    if r.returncode != 0:
+        return "git fetch into the checkout failed: " + r.stderr.strip()
+    r = git(["checkout", "-q", branch], path)
+    if r.returncode != 0:
+        return "git checkout failed: " + r.stderr.strip()
+    for key in ("user.name", "user.email"):
+        value = git(["config", key], root).stdout.strip()
+        if value:
+            git(["config", key, value], path)
+    return None
+
+
+def prepare_checkout(issue, path):
+    """Start from origin/issue-N (a rerun after a question), else a local issue-N
+    (Basic A), else the base. Returns (error or None, base ref)."""
+    root = repo_root()
     git(["fetch", "origin"], root)  # best effort; offline falls back to local refs
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    if git(["rev-parse", "--verify", "--quiet", "refs/heads/" + branch], root).returncode == 0:
-        args = ["worktree", "add", path, branch]
-    elif git(["rev-parse", "--verify", "--quiet", "origin/" + branch], root).returncode == 0:
-        args = ["worktree", "add", "-b", branch, path, "origin/" + branch]
-    else:
-        base = "origin/main"
-        if git(["rev-parse", "--verify", "--quiet", base], root).returncode != 0:
-            base = "main"
-        args = ["worktree", "add", "-b", branch, path, base]
-    r = git(args, root)
-    return None if r.returncode == 0 else "git worktree add failed: " + r.stderr.strip()
+    base = base_ref(root)
+    branch = "issue-%s" % issue
+    start = next((ref for ref in ("refs/remotes/origin/" + branch, "refs/heads/" + branch)
+                  if ref_exists(ref, root)), base)
+    return fresh_checkout(path, branch, start, base), base
+
+
+def collect_branch(path, branch):
+    """Fetch the agent's branch into the runner's repo as refs/factory/<branch>.
+    Only `git fetch` touches the agent's repo, and it runs no hooks there."""
+    ref = "refs/factory/" + branch
+    r = git(["fetch", "-q", "--no-tags", os.path.abspath(path), "+refs/heads/%s:%s" % (branch, ref)],
+            repo_root())
+    return (None, ref) if r.returncode == 0 else ("Could not collect %s from the agent: %s"
+                                                   % (branch, r.stderr.strip()), None)
 
 
 def tail_of(path, lines=LOG_TAIL_LINES):
@@ -237,16 +310,9 @@ class RunStore:
             return dict(run) if run else None
 
 
-def base_ref(path):
-    for ref in ("origin/main", "main"):
-        if git(["rev-parse", "--verify", "--quiet", ref], path).returncode == 0:
-            return ref
-    return "main"
-
-
-def changed_files(path, base):
+def changed_files(path, base, head="HEAD"):
     """Files changed on the branch since the merge base: (status letter, path, old path)."""
-    r = git(["diff", "--name-status", "-z", "-M", base + "...HEAD"], path)
+    r = git(["diff", "--name-status", "-z", "-M", base + "..." + head], path)
     tokens = r.stdout.split("\0")
     files, i = [], 0
     while i < len(tokens) and tokens[i]:
@@ -284,21 +350,32 @@ def tail_lines(text, lines=LOG_TAIL_LINES):
     return "\n".join(text.splitlines()[-lines:])
 
 
-def run_check(name, cmd, cwd, timeout):
-    """Run one command and return a check dict with the last 30 lines of output."""
+def run_check(name, cmd, cwd, timeout, root=None):
+    """Run one command and return a check dict with the last 30 lines of output.
+    Sandboxed: in a container with no network, with `root` mounted at /work."""
+    full = cmd
+    container = None
+    if sandboxed():
+        container = "factory-check-" + uuid.uuid4().hex[:8]
+        rel = os.path.relpath(cwd, root) if root else "."
+        workdir = "/work" if rel == "." else "/work/" + rel
+        full = docker_run(container, root or cwd, "none", workdir=workdir) + cmd
     try:
-        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=timeout)
+        r = subprocess.run(full, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=timeout)
         status, output = ("passed" if r.returncode == 0 else "failed"), r.stdout + r.stderr
     except subprocess.TimeoutExpired:
         status, output = "failed", "Timed out after %s seconds." % timeout
+        if container:
+            subprocess.run(["docker", "rm", "-f", container], capture_output=True)
     except OSError as e:
         status, output = "failed", "Could not run command: %s" % e
     return {"name": name, "status": status, "command": " ".join(cmd), "output": tail_lines(output)}
 
 
 def lua_command():
-    """Return a function file -> command for the first Lua tool on PATH, or None."""
-    if shutil.which("luajit"):
+    """Return a function file -> command for the first Lua tool on PATH, or None.
+    The sandbox image always has luajit."""
+    if sandboxed() or shutil.which("luajit"):
         return lambda f: ["luajit", "-b", f, os.devnull]
     if shutil.which("luac"):
         return lambda f: ["luac", "-p", f]
@@ -310,7 +387,7 @@ def run_checks(path, files):
     if any(not p.startswith("projects/") for _, p, _ in files):
         runner_dir = os.path.join(path, "runner")
         cwd = runner_dir if os.path.isdir(runner_dir) else path
-        checks.append(run_check("tests", ["python3", "-m", "unittest"], cwd, TEST_TIMEOUT))
+        checks.append(run_check("tests", ["python3", "-m", "unittest"], cwd, TEST_TIMEOUT, root=path))
     lua = [p for s, p, _ in files if s != "D" and p.startswith(ADDON_DIR) and p.endswith(".lua")]
     if lua:
         make_cmd = lua_command()
@@ -318,7 +395,7 @@ def run_checks(path, files):
             checks.append({"name": "lua-syntax", "status": "skipped", "command": "luajit -b / luac -p",
                            "output": "No luajit or luac on PATH."})
         else:
-            results = [run_check("lua-syntax", make_cmd(f), path, LUA_TIMEOUT) for f in lua]
+            results = [run_check("lua-syntax", make_cmd(f), path, LUA_TIMEOUT, root=path) for f in lua]
             checks.append({
                 "name": "lua-syntax",
                 "status": "failed" if any(c["status"] == "failed" for c in results) else "passed",
@@ -339,17 +416,21 @@ def execute_run(store, run):
 
     try:
         os.makedirs(log_dir, exist_ok=True)
-        wt_dir = os.environ.get("RUNNER_WORKTREES_DIR") or os.path.join(HERE, "worktrees")
-        path = os.path.join(wt_dir, branch)
-        err = ensure_worktree(issue, path)
+        co_dir = os.environ.get("RUNNER_CHECKOUTS_DIR") or os.path.join(HERE, "checkouts")
+        path = os.path.join(co_dir, branch)
+        err, base = prepare_checkout(issue, path)
+        if not err and sandboxed() and not os.environ.get("RUNNER_AGENT_CMD") \
+                and not os.environ.get("CLAUDE_CODE_OAUTH_TOKEN"):
+            err = "CLAUDE_CODE_OAUTH_TOKEN is not set, so the sandboxed agent can't log in."
         if err:
             with open(log_path, "w") as f:
                 f.write(err + "\n")
             return finish("stuck", err)
         timeout = float(os.environ.get("RUNNER_TIMEOUT") or DEFAULT_TIMEOUT)
+        container = "factory-run-" + run_id
         with open(log_path, "w") as log:
             proc = subprocess.Popen(
-                agent_command(), cwd=path, stdin=subprocess.PIPE, stdout=log,
+                agent_command(path, container), cwd=path, stdin=subprocess.PIPE, stdout=log,
                 stderr=subprocess.STDOUT, text=True, start_new_session=True,
             )
             threading.Thread(target=_feed, args=(proc, build_prompt(run)), daemon=True).start()
@@ -357,6 +438,8 @@ def execute_run(store, run):
                 code = proc.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid, signal.SIGKILL)
+                if sandboxed():  # killing `docker run` doesn't stop the container
+                    subprocess.run(["docker", "rm", "-f", container], capture_output=True)
                 proc.wait()
                 log.write("\n[runner] killed after %s seconds\n" % timeout)
                 return finish("stuck", "Agent killed after timeout (%s s)." % timeout)
@@ -366,18 +449,26 @@ def execute_run(store, run):
         extra = {"question": result["question"], "tests": result["tests"]}
         if result["status"] == "stuck":
             return finish("stuck", result["summary"], **extra)
+        root = repo_root()
+        err, head = collect_branch(path, branch)
+        if err:
+            return finish("stuck", err, **extra)
         if result["status"] == "done":
-            base = base_ref(path)
-            if git(["rev-list", "--count", base + "..HEAD"], path).stdout.strip() in ("", "0"):
+            if git(["rev-list", "--count", base + ".." + head], root).stdout.strip() in ("", "0"):
                 return finish("stuck", "Agent reported done but made no commits.", **extra)
-            files = changed_files(path, base)
-            checks = run_checks(path, files)
+            files = changed_files(root, base, head)
+            # Check what was committed, not the agent's working tree.
+            check_path = path + "-check"
+            err = fresh_checkout(check_path, branch, head, base)
+            if err:
+                return finish("stuck", err, **extra)
+            checks = run_checks(check_path, files)
             reasons = flag_reasons(files)
             extra.update(checks=checks, flagged=bool(reasons), flag_reasons=reasons)
             failed = [c["name"] for c in checks if c["status"] == "failed"]
             if failed:
                 return finish("stuck", "Runner checks failed: %s" % ", ".join(failed), **extra)
-        push = git(["push", "origin", branch], path)
+        push = git(["push", "origin", "%s:refs/heads/%s" % (head, branch)], root)
         with open(log_path, "a") as log:
             log.write("\n[runner] git push origin %s:\n%s%s" % (branch, push.stdout, push.stderr))
         if push.returncode != 0:

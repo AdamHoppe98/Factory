@@ -2,7 +2,7 @@
 
 A small Python HTTP server (`runner/main.py`, stdlib only) that runs the coding agent for one issue at a time. n8n calls it to start a run and to poll the result.
 
-Per run it creates a git worktree `runner/worktrees/issue-N` on branch `issue-N`, builds the prompt from `prompts/agent.md`, and runs `claude -p` (Sonnet). It then reads the agent's final JSON status block and pushes the branch. Only one run is active at a time.
+Per run it creates a fresh checkout `runner/checkouts/issue-N` on branch `issue-N` (from `origin/issue-N` if it exists, else `origin/main`; no git remote), builds the prompt from `prompts/agent.md`, and runs `claude -p` (Sonnet) **in a sandbox container** that can reach only the model (see `sandbox/README.md`). It then reads the agent's final JSON status block, fetches `issue-N` from the checkout into its own repo and pushes it from there. Only one run is active at a time.
 
 ## Start
 
@@ -10,7 +10,7 @@ Per run it creates a git worktree `runner/worktrees/issue-N` on branch `issue-N`
 scripts/start-runner.sh
 ```
 
-Keep the terminal open. The script refuses to start if port 8787 is taken, runs `git pull --ff-only`, then starts `python3 runner/main.py`. From n8n in Docker the runner is at `http://host.docker.internal:8787`.
+Keep the terminal open. The script refuses to start if port 8787 is taken, runs `git pull --ff-only`, loads `.env`, starts the sandbox (`docker compose -f sandbox/compose.yml up -d --build`), then starts `python3 runner/main.py`. `.env` must hold `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`). From n8n in Docker the runner is at `http://host.docker.internal:8787`.
 
 After changing runner/ code, restart the runner with scripts/start-runner.sh.
 
@@ -28,11 +28,11 @@ After changing runner/ code, restart the runner with scripts/start-runner.sh.
 
 ## Runner checks
 
-The runner does not trust the agent's own "tests pass". When the agent reports `done`, the runner checks the work **before** the push:
+The runner does not trust the agent's own "tests pass". When the agent reports `done`, the runner checks the work **before** the push. The checks run on a clean checkout of the committed branch (uncommitted files don't count), in a container with no network:
 
 1. **Commits:** no commit on `issue-N` vs the base (`origin/main`, else `main`) gives `stuck` with "Agent reported done but made no commits."
-2. **Tests:** if files outside `projects/` changed, it runs `python3 -m unittest` (in `runner/` if that folder exists, else the worktree root), 5 minute timeout.
-3. **Lua syntax:** for each changed `.lua` file under `projects/AdamAddon/` it runs `luajit -b <file> /dev/null`, or `luac -p <file>` if only luac exists. With neither tool the check is `skipped` and the run goes on.
+2. **Tests:** if files outside `projects/` changed, it runs `python3 -m unittest` (in `runner/` if that folder exists, else the repo root), 5 minute timeout.
+3. **Lua syntax:** for each changed `.lua` file under `projects/AdamAddon/` it runs `luajit -b <file> /dev/null`, In the sandbox luajit is always there. With `RUNNER_SANDBOX=off` it falls back to `luac -p`, and with neither tool the check is `skipped`.
 
 A failed check gives `stuck` with "Runner checks failed: <names>", and the branch is **not** pushed.
 
@@ -51,12 +51,15 @@ curl -X POST localhost:8787/runs -d '{"issue": 20, "title": "...", "spec": "..."
 
 ## Environment variables
 
-No variable is required. All are optional:
+All are optional except the token:
 
 - `RUNNER_PORT`: listen port (default `8787`)
 - `RUNNER_TIMEOUT`: seconds before a run is stopped (default `1800`)
-- `RUNNER_AGENT_CMD`: replaces `claude -p`; the prompt goes to stdin (used in tests)
+- `CLAUDE_CODE_OAUTH_TOKEN`: the agent's model login, passed into the container by name. Required unless `RUNNER_SANDBOX=off`.
+- `RUNNER_SANDBOX`: `docker` (default) or `off` (agent and checks on the host, as in Basic B)
+- `RUNNER_AGENT_IMAGE`: image for the agent and the checks (default `factory-agent`)
+- `RUNNER_AGENT_CMD`: a host command that replaces the agent, bypassing the sandbox; the prompt goes to stdin (used in tests)
 - `RUNNER_REPO_ROOT`: repo root (default: parent of `runner/`)
-- `RUNNER_WORKTREES_DIR`: worktree folder (default `runner/worktrees`)
+- `RUNNER_CHECKOUTS_DIR`: checkout folder (default `runner/checkouts`)
 - `RUNNER_LOGS_DIR`: log folder (default `runner/logs`)
 - `RUNNER_STATE_DIR`: run state folder (default `runner/state`, saved as `runs.json`)

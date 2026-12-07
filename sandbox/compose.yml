@@ -1,0 +1,22 @@
+# Sandbox for agent runs (T3.2). Start with: docker compose -f sandbox/compose.yml up -d --build
+# factory-sandbox is internal: no route out. The proxy sits on both networks and lets
+# only api.anthropic.com:443 through. The runner starts agent containers on factory-sandbox.
+name: factory-sandbox
+services:
+  proxy:
+    build: proxy
+    container_name: factory-proxy
+    restart: unless-stopped
+    networks: [sandbox, egress]
+  agent-image:
+    # Only here so `up --build` also builds the agent image. It exits at once.
+    build: .
+    image: factory-agent
+    command: ["true"]
+    network_mode: none
+networks:
+  sandbox:
+    name: factory-sandbox
+    internal: true
+  egress:
+    name: factory-egress
