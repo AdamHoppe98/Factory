@@ -130,6 +130,7 @@ Required, in this order, after Basic B:
 
 Extensions: Adam picks after Basic B.
 - [~] **T3.3** wow-ui-source for the agent (not on the assignment's list, Adam's pick): a read-only copy of the `forever` branch of Gethe/wow-ui-source, cloned and updated on the Mac and mounted at `/ref/wow-ui-source` in the agent container, so the agent can verify WoW APIs without network.
+- [~] **T3.4** Metrics (listed extension): `scripts/metrics.py` reads issue events, comments and PRs from GitHub and prints a table per task plus totals: time per stage, runs, questions, stuck, done on the first run, Adam's interventions. Input for the Phase 4 evaluation.
 - Memory in Neo4j (n8n reads and writes it; vector search and graph; the refine step uses it).
 - MCP tool `search_past_tasks` for the agent (n8n MCP Server Trigger, with authentication).
 - AI review of each PR against the acceptance criteria (a different model if possible; advisory only).

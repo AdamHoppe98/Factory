@@ -235,3 +235,10 @@ Review (Claude): 18/18 tests pass, including all the fake-output cases from the 
 - `agent.md` rule 5: check every WoW API, event and template there, and name the ones checked in the summary.
 - Test (throwaway repo, test runner on 8788): the agent checked three names using only the mount. Two real ones came back with correct file:line references (checked by hand), and the made-up `C_PartyInfo.GetTankAssignmentGlow` came back as "not found". Writing to the mount fails ("Read-only file system").
 - Risk: third-party content could hold text aimed at the agent. Low impact, since the agent can only reach the model and Adam reviews every PR.
+
+## 2026-12-07 – T3.4 metrics
+- `scripts/metrics.py` reads everything from GitHub through `gh api`: label events, comments and the `issue-N` PRs. No extra logging in n8n or the runner, so the numbers also cover the Basic A tasks from before T3.4.
+- n8n acts with Adam's account, so the author can't tell bot from human. A comment without a factory marker counts as Adam's. Label events can't be told apart, so "interventions" means Adam's comments, plus the approval that every task needs anyway.
+- A task counts as done on the first run when it was merged after exactly one run, with no question and no stuck.
+- Stage times use the first `Ready for approval` after refining starts, and the first `Approved` after that. Two early test issues had labels set by hand in a different order, which gave negative times.
+- Snapshot in `documentation/metrics.md` for the report. First numbers: 13 tasks, 11 merged, 7 of 11 done on the first run, median 12.4 minutes from idea to merge.
