@@ -51,6 +51,7 @@ One entry per task that goes through the factory. This is the raw material for t
 | 2026-11-25 | #28 PvP flag icon | projects/AdamAddon | B | Merged (PR #29) after 1 retry | 0 | Approved, re-approved after Stuck, merged. | First automatic AdamAddon run. Stuck on the commit (allowlist), fixed in the prompt. |
 | 2026-11-25 | #30 Runner reads prompt from origin/main | factory | B | Merged (PR #31) | 0 | Approved, merged, restarted the runner (twice). | Idea came from a gap found in #28. |
 | 2026-12-07 | #32 Runner checks the agent's work (T3.1) | factory | B | Merged (PR #34) | 0 | Commented the 2 rules the spec lost, approved at once (before spec 2), merged. | The comment reached the agent as Q&A, so both rules were built. `checks` came back as a list, not text, so WF4 (#33) had to be fixed. |
+| 2026-12-07 | #35 Rested area icon | projects/AdamAddon | B | Merged (PR #36) | 0 | Approved and merged. | First run with the T3.1 checks: runner-run `luajit` syntax check passed and appeared in the PR. |
 
 ### #25 – question → answer loop (T2.6 test)
 - Adam's answer → WF1b `Approved` (23 s) → WF2 v2 run (28 s) → `Your QA` with PR #26 (1 min 40 s). The agent used the answer (it listed defaults, as Adam asked). The setup (spec and question) was hand-made, and the rest was real.
@@ -73,3 +74,10 @@ One entry per task that goes through the factory. This is the raw material for t
 - **Spec (qwen3:8b):** kept the structure of a detailed idea but dropped two rules: no push on a failed check, and "flagged only warns". Adam added them as a comment and approved without waiting for spec 2. The comment still reached the agent as Q&A.
 - **Agent:** 126 lines in `main.py`, 10 new tests (28 in total, all pass). Checks before the push, rename-aware diff, fake `luajit` on PATH in the tests.
 - **Review (Claude):** the agent returned `checks` as a list of `{name, status, command, output}`, but the idea said "plain text". WF4 (#33) was written for text, which would have printed `[object Object]`, and an empty list counts as true in JS. WF4 was fixed to format the list. Lesson: when two halves of a task are built separately, the shared data format must be pinned in the spec, or checked by one end-to-end test.
+
+### #35 – Rested area icon (AdamAddon, T3.1 end-to-end test)
+- **Timeline:** Ideas 09:17 → spec 09:18 → Building 09:19 → PR #36 at 09:21 → merged 09:22. About 5 minutes.
+- **Spec (qwen3:8b):** right this time, from a 3-line idea. Its 3 open questions (style, events, texture) were details the agent decided itself.
+- **Agent:** copied the `PvPFlag.lua` pattern (module, mover, preview, settings page), `IsResting()` + `PLAYER_UPDATE_RESTING`, Blizzard's `UI-StateIcon` texture. Still couldn't check API names against `wow-ui-source`.
+- **Runner checks:** `lua-syntax: passed (luajit -b …)` in the PR body. No factory tests (only `projects/` changed) and not flagged, both correct. This is the end-to-end proof for T3.1.
+- **Review (Claude):** small finding, `order = 29` is the same as `ItemText`. Harmless, since the menu has a tie-breaker.
