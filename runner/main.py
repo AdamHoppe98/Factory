@@ -14,6 +14,23 @@ stuck, a missing or invalid block, an unknown status, a non-zero exit, a timeout
 or a push failure -> state "stuck".
 State lives in memory and is saved to runner/state/runs.json.
 
+Runner checks (only when the agent reports "done"; they run before the push):
+  1. No commits on issue-N vs the base (origin/main, else main) -> "stuck",
+     "Agent reported done but made no commits".
+  2. Changed files outside projects/ (factory) -> `python3 -m unittest`
+     (in runner/ if it exists, else the worktree root), 5 minute timeout.
+  3. Changed .lua files under projects/AdamAddon/ -> `luajit -b` or `luac -p`
+     per file. If neither tool is installed the check is "skipped".
+  A failed check -> "stuck", "Runner checks failed: <names>", branch NOT pushed.
+
+Extra run fields:
+  checks        list of {"name", "status": passed|failed|skipped, "command", "output"};
+                output is the last 30 lines. Empty if no check ran.
+  flagged       True if the run changed an existing test file (modified, deleted
+                or renamed; new test files do not count) or anything in .github/.
+  flag_reasons  list of strings, why the run is flagged.
+Flagged only warns: the run is still pushed and ends "done".
+
 Env vars (all optional, defaults in brackets):
   RUNNER_PORT           HTTP port [8787]
   RUNNER_STATE_DIR      folder for runs.json [runner/state]
@@ -27,6 +44,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import signal
 import subprocess
 import threading
@@ -42,6 +60,9 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 PROMPT_PATH = os.path.join(os.path.dirname(HERE), "prompts", "agent.md")
 DEFAULT_TIMEOUT = 30 * 60
 LOG_TAIL_LINES = 30
+TEST_TIMEOUT = 5 * 60
+LUA_TIMEOUT = 60
+ADDON_DIR = "projects/AdamAddon/"
 # File operations and local git only. No push, no network (no WebFetch/curl).
 ALLOWED_TOOLS = ",".join([
     "Read", "Edit", "Write", "Glob", "Grep",
@@ -202,6 +223,9 @@ class RunStore:
                 "question": "",
                 "tests": "",
                 "log_tail": "",
+                "checks": [],
+                "flagged": False,
+                "flag_reasons": [],
             }
             self.runs[run_id] = run
             self._save()
@@ -211,6 +235,97 @@ class RunStore:
         with self.lock:
             run = self.runs.get(run_id)
             return dict(run) if run else None
+
+
+def base_ref(path):
+    for ref in ("origin/main", "main"):
+        if git(["rev-parse", "--verify", "--quiet", ref], path).returncode == 0:
+            return ref
+    return "main"
+
+
+def changed_files(path, base):
+    """Files changed on the branch since the merge base: (status letter, path, old path)."""
+    r = git(["diff", "--name-status", "-z", "-M", base + "...HEAD"], path)
+    tokens = r.stdout.split("\0")
+    files, i = [], 0
+    while i < len(tokens) and tokens[i]:
+        status = tokens[i][0]
+        if status in "RC":
+            files.append((status, tokens[i + 2], tokens[i + 1]))
+            i += 3
+        else:
+            files.append((status, tokens[i + 1], None))
+            i += 2
+    return files
+
+
+def is_test_file(path):
+    name = os.path.basename(path)
+    folders = path.split("/")[:-1]
+    return (name.startswith("test_") or name.startswith("test.")
+            or os.path.splitext(name)[0].endswith(("_test", ".test"))
+            or "tests" in folders or "test" in folders)
+
+
+def flag_reasons(files):
+    """Warnings only: existing test files changed, and .github/ edits."""
+    reasons = []
+    for status, path, old in files:
+        before = old or path  # the path the file had on the base
+        if status in "MDR" and is_test_file(before):
+            reasons.append("Existing test file changed (%s): %s" % (status, before))
+        if path.startswith(".github/") or before.startswith(".github/"):
+            reasons.append("Edit in .github/: %s" % path)
+    return reasons
+
+
+def tail_lines(text, lines=LOG_TAIL_LINES):
+    return "\n".join(text.splitlines()[-lines:])
+
+
+def run_check(name, cmd, cwd, timeout):
+    """Run one command and return a check dict with the last 30 lines of output."""
+    try:
+        r = subprocess.run(cmd, cwd=cwd, capture_output=True, text=True, errors="replace", timeout=timeout)
+        status, output = ("passed" if r.returncode == 0 else "failed"), r.stdout + r.stderr
+    except subprocess.TimeoutExpired:
+        status, output = "failed", "Timed out after %s seconds." % timeout
+    except OSError as e:
+        status, output = "failed", "Could not run command: %s" % e
+    return {"name": name, "status": status, "command": " ".join(cmd), "output": tail_lines(output)}
+
+
+def lua_command():
+    """Return a function file -> command for the first Lua tool on PATH, or None."""
+    if shutil.which("luajit"):
+        return lambda f: ["luajit", "-b", f, os.devnull]
+    if shutil.which("luac"):
+        return lambda f: ["luac", "-p", f]
+    return None
+
+
+def run_checks(path, files):
+    checks = []
+    if any(not p.startswith("projects/") for _, p, _ in files):
+        runner_dir = os.path.join(path, "runner")
+        cwd = runner_dir if os.path.isdir(runner_dir) else path
+        checks.append(run_check("tests", ["python3", "-m", "unittest"], cwd, TEST_TIMEOUT))
+    lua = [p for s, p, _ in files if s != "D" and p.startswith(ADDON_DIR) and p.endswith(".lua")]
+    if lua:
+        make_cmd = lua_command()
+        if make_cmd is None:
+            checks.append({"name": "lua-syntax", "status": "skipped", "command": "luajit -b / luac -p",
+                           "output": "No luajit or luac on PATH."})
+        else:
+            results = [run_check("lua-syntax", make_cmd(f), path, LUA_TIMEOUT) for f in lua]
+            checks.append({
+                "name": "lua-syntax",
+                "status": "failed" if any(c["status"] == "failed" for c in results) else "passed",
+                "command": "; ".join(c["command"] for c in results),
+                "output": tail_lines("\n".join(c["output"] for c in results if c["output"])),
+            })
+    return checks
 
 
 def execute_run(store, run):
@@ -251,6 +366,17 @@ def execute_run(store, run):
         extra = {"question": result["question"], "tests": result["tests"]}
         if result["status"] == "stuck":
             return finish("stuck", result["summary"], **extra)
+        if result["status"] == "done":
+            base = base_ref(path)
+            if git(["rev-list", "--count", base + "..HEAD"], path).stdout.strip() in ("", "0"):
+                return finish("stuck", "Agent reported done but made no commits.", **extra)
+            files = changed_files(path, base)
+            checks = run_checks(path, files)
+            reasons = flag_reasons(files)
+            extra.update(checks=checks, flagged=bool(reasons), flag_reasons=reasons)
+            failed = [c["name"] for c in checks if c["status"] == "failed"]
+            if failed:
+                return finish("stuck", "Runner checks failed: %s" % ", ".join(failed), **extra)
         push = git(["push", "origin", branch], path)
         with open(log_path, "a") as log:
             log.write("\n[runner] git push origin %s:\n%s%s" % (branch, push.stdout, push.stderr))
