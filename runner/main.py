@@ -41,6 +41,8 @@ Env vars (all optional, defaults in brackets):
   RUNNER_STATE_DIR      folder for runs.json [runner/state]
   RUNNER_SANDBOX        "docker" or "off" (agent and checks on the host) [docker]
   RUNNER_AGENT_IMAGE    image for agent and checks [factory-agent]
+  RUNNER_WOW_UI_SOURCE  wow-ui-source clone, mounted read-only at /ref/wow-ui-source
+                        in the agent container if it exists [~/Developer/wow-ui-source]
   CLAUDE_CODE_OAUTH_TOKEN  passed into the agent container (`claude setup-token`)
   RUNNER_AGENT_CMD      host command that replaces the agent, prompt on stdin
                         (tests and debugging; bypasses the sandbox) [unset]
@@ -73,6 +75,7 @@ TEST_TIMEOUT = 5 * 60
 LUA_TIMEOUT = 60
 ADDON_DIR = "projects/AdamAddon/"
 SANDBOX_NETWORK = "factory-sandbox"
+WOW_UI_SOURCE_MOUNT = "/ref/wow-ui-source"
 PROXY_URL = "http://factory-proxy:3128"
 # Hardening for every container: no Linux capabilities, no privilege gain, a read-only
 # image, and limits so a runaway agent can't take the Mac down.
@@ -127,6 +130,12 @@ def agent_image():
     return os.environ.get("RUNNER_AGENT_IMAGE") or "factory-agent"
 
 
+def wow_ui_source():
+    """The wow-ui-source clone on the host, or None if there is none (T3.3)."""
+    path = os.path.expanduser(os.environ.get("RUNNER_WOW_UI_SOURCE") or "~/Developer/wow-ui-source")
+    return path if os.path.isdir(path) else None
+
+
 def docker_run(name, path, network, workdir="/work", extra=()):
     """`docker run` prefix: only `path` is mounted (at /work)."""
     return (["docker", "run", "--rm", "--name", name, "--network", network]
@@ -143,6 +152,9 @@ def agent_command(path, name):
     env = ["-i", "-e", "CLAUDE_CODE_OAUTH_TOKEN", "-e", "HTTPS_PROXY=" + PROXY_URL,
            "-e", "HTTP_PROXY=" + PROXY_URL, "-e", "DISABLE_AUTOUPDATER=1",
            "-e", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"]
+    source = wow_ui_source()
+    if source:  # read-only reference for checking WoW APIs; updated on the host only
+        env += ["-v", "%s:%s:ro" % (source, WOW_UI_SOURCE_MOUNT)]
     # The container is the boundary now, so no tool allowlist: the agent may chain
     # commands, run tests and so on, but it can't reach anything but the model.
     return docker_run(name, path, SANDBOX_NETWORK, extra=env) + [

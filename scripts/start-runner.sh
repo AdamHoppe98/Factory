@@ -12,6 +12,11 @@ fi
 cd "$ROOT"
 git pull -q --ff-only || echo "warning: git pull failed, running the local version" >&2
 if [ -f .env ]; then set -a; . ./.env; set +a; fi
+# wow-ui-source for the agent (T3.3): updated here, mounted read-only into the container.
+WOW_UI="${RUNNER_WOW_UI_SOURCE:-$HOME/Developer/wow-ui-source}"
+if [ -d "$WOW_UI/.git" ]; then
+  git -C "$WOW_UI" pull -q --ff-only || echo "warning: wow-ui-source pull failed, using the local copy" >&2
+fi
 if [ "${RUNNER_SANDBOX:-docker}" != "off" ]; then
   [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || { echo "CLAUDE_CODE_OAUTH_TOKEN missing: run 'claude setup-token' and put it in .env" >&2; exit 1; }
   # Proxy, closed network and agent image (T3.2). Fast when nothing changed.

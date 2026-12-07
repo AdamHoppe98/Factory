@@ -349,6 +349,16 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(run["state"], "done", run)
         self.assertNotIn("test_loose", run["checks"][0]["output"])
 
+    def test_wow_ui_source_mounted_read_only(self):
+        os.environ["RUNNER_SANDBOX"] = "docker"
+        os.environ.pop("RUNNER_AGENT_CMD")
+        source = os.path.join(self.tmp.name, "wow-ui-source")
+        os.makedirs(source)
+        with mock.patch.dict(os.environ, {"RUNNER_WOW_UI_SOURCE": source}):
+            self.assertIn("%s:/ref/wow-ui-source:ro" % source, agent_command("/x", "n"))
+        with mock.patch.dict(os.environ, {"RUNNER_WOW_UI_SOURCE": source + "-missing"}):
+            self.assertNotIn("/ref/wow-ui-source", " ".join(agent_command("/x", "n")))
+
     def test_sandbox_without_token_is_stuck(self):
         os.environ["RUNNER_SANDBOX"] = "docker"
         os.environ.pop("RUNNER_AGENT_CMD")

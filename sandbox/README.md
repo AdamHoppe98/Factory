@@ -13,6 +13,7 @@ agent container ── factory-sandbox (internal, no route out) ── factory-p
 - `proxy/filter` is the allowlist: `api.anthropic.com` only, port 443 only. Everything else gets `403`.
 - The agent container gets only its own checkout. It has no home folder, SSH keys, `gh` token or Keychain, and no git remote. It logs in with `CLAUDE_CODE_OAUTH_TOKEN` (from `claude setup-token`, in `.env`).
 - Containers run as the non-root user `agent`, with no capabilities, `no-new-privileges`, a read-only image, and pids and memory limits.
+- If `~/Developer/wow-ui-source` exists (a clone of the `forever` branch of Gethe/wow-ui-source), it is mounted read-only at `/ref/wow-ui-source`, so the agent can check WoW APIs without network. `start-runner.sh` updates it on the host (T3.3).
 - The runner fetches `issue-N` from the checkout into its own repo (`refs/factory/issue-N`) and pushes from there.
 - The runner's checks (unit tests, luajit) run on a clean checkout of that commit, in a container with `--network none`.
 

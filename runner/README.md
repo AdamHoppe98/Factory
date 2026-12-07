@@ -58,6 +58,7 @@ All are optional except the token:
 - `CLAUDE_CODE_OAUTH_TOKEN`: the agent's model login, passed into the container by name. Required unless `RUNNER_SANDBOX=off`.
 - `RUNNER_SANDBOX`: `docker` (default) or `off` (agent and checks on the host, as in Basic B)
 - `RUNNER_AGENT_IMAGE`: image for the agent and the checks (default `factory-agent`)
+- `RUNNER_WOW_UI_SOURCE`: wow-ui-source clone (default `~/Developer/wow-ui-source`). If it exists, it is mounted read-only at `/ref/wow-ui-source` in the agent container, and `start-runner.sh` pulls it first.
 - `RUNNER_AGENT_CMD`: a host command that replaces the agent, bypassing the sandbox; the prompt goes to stdin (used in tests)
 - `RUNNER_REPO_ROOT`: repo root (default: parent of `runner/`)
 - `RUNNER_CHECKOUTS_DIR`: checkout folder (default `runner/checkouts`)
