@@ -223,7 +223,7 @@
         },
         "sendBody": true,
         "specifyBody": "json",
-        "jsonBody": "={{ JSON.stringify({ title: $('Find run').item.json.title, head: 'issue-' + $('Find run').item.json.number, base: 'main', body: 'Closes #' + $('Find run').item.json.number + '\\n\\n**Summary (agent):** ' + $('Get run').item.json.body.summary + '\\n\\n**Tests (agent):** ' + $('Get run').item.json.body.tests + '\\n\\nBuilt by the factory (Basic B), run `' + $('Find run').item.json.runId + '`.' }) }}"
+        "jsonBody": "={{ JSON.stringify({ title: $('Find run').item.json.title, head: 'issue-' + $('Find run').item.json.number, base: 'main', body: 'Closes #' + $('Find run').item.json.number + ($('Get run').item.json.body.flagged ? '\\n\\n> [!WARNING]\\n> **Flagged:** ' + ($('Get run').item.json.body.flag_reasons || []).join('; ') + '. Check these changes closely.' : '') + '\\n\\n**Summary (agent):** ' + $('Get run').item.json.body.summary + '\\n\\n**Tests (agent):** ' + $('Get run').item.json.body.tests + (($('Get run').item.json.body.checks || []).length ? '\\n\\n**Checks (run by the runner):**\\n```\\n' + ($('Get run').item.json.body.checks || []).map(c => c.name + ': ' + c.status + ' (' + c.command + ')' + (c.status === 'passed' || !c.output ? '' : '\\n' + c.output)).join('\\n') + '\\n```' : '') + '\\n\\nBuilt by the factory (Basic B), run `' + $('Find run').item.json.runId + '`.' }) }}"
       },
       "credentials": {
         "githubApi": {
@@ -288,7 +288,7 @@
           "value": "Factory"
         },
         "issueNumber": "={{ $('Find run').item.json.number }}",
-        "body": "=<!-- factory:status -->\n**Stuck.** {{ $('Get run').item.json.body.summary }}\n\nEnd of the agent log (run `{{ $('Find run').item.json.runId }}`):\n```\n{{ $('Get run').item.json.body.log_tail }}\n```\nSet `Approved` to retry, or close the issue."
+        "body": "=<!-- factory:status -->\n**Stuck.** {{ $('Get run').item.json.body.summary }}\n\nEnd of the agent log (run `{{ $('Find run').item.json.runId }}`):\n```\n{{ $('Get run').item.json.body.log_tail }}\n```{{ ($('Get run').item.json.body.checks || []).length ? '\\n**Checks (run by the runner):**\\n```\\n' + ($('Get run').item.json.body.checks || []).map(c => c.name + ': ' + c.status + ' (' + c.command + ')' + (c.status === 'passed' || !c.output ? '' : '\\n' + c.output)).join('\\n') + '\\n```\\n' : '' }}\nSet `Approved` to retry, or close the issue."
       },
       "credentials": {
         "githubApi": {
@@ -394,6 +394,73 @@
           "name": "Github Factory"
         }
       }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "f1",
+              "leftValue": "={{ $json.statusCode === 201 && $('Get run').item.json.body.flagged === true }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "name": "Flagged?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1740,
+        -280
+      ],
+      "id": "a5000000-0000-4000-8000-000000000013"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://api.github.com/repos/AdamHoppe98/Factory/issues/{{ $json.body.number }}/labels",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "githubApi",
+        "options": {
+          "response": {
+            "response": {
+              "fullResponse": true,
+              "neverError": true
+            }
+          }
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ labels: ['Flagged'] }) }}"
+      },
+      "name": "Label PR Flagged",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1940,
+        -360
+      ],
+      "id": "a5000000-0000-4000-8000-000000000014",
+      "credentials": {
+        "githubApi": {
+          "id": "CcLRRNf9ryjsAy1J",
+          "name": "Github Factory"
+        }
+      }
     }
   ],
   "connections": {
@@ -481,7 +548,7 @@
       "main": [
         [
           {
-            "node": "Remove Building",
+            "node": "Flagged?",
             "type": "main",
             "index": 0
           }
@@ -531,6 +598,35 @@
           }
         ],
         []
+      ]
+    },
+    "Flagged?": {
+      "main": [
+        [
+          {
+            "node": "Label PR Flagged",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Remove Building",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Label PR Flagged": {
+      "main": [
+        [
+          {
+            "node": "Remove Building",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     }
   },

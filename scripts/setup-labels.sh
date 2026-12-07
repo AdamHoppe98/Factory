@@ -17,3 +17,6 @@ label "Waiting for you"    "f9e8cc" "Agent asked a question; Adam answers in a c
 label "Stuck"              "f9e8cc" "Agent failed or ran over 30 min; retry or drop"
 label "Your QA"            "f9e8cc" "Pull request is open; Adam reviews"
 label "Done"               "f8e0e6" "PR merged or issue closed"
+
+# Not a state label: WF4 adds it to a PR that changes existing tests or .github/ (T3.1).
+label "Flagged"            "d73a4a" "Runner warning: PR changes existing tests or .github/"

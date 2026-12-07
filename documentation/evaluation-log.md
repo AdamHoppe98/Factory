@@ -50,6 +50,7 @@ One entry per task that goes through the factory. This is the raw material for t
 | 2026-11-25 | #25 Runner docstring | factory | B | Merged (PR #26) | 1 (hand-made test question) | Answered the question. Approved nothing: WF1b moved it to Approved. | First question → answer → automatic rerun. About 2.5 min from answer to PR. |
 | 2026-11-25 | #28 PvP flag icon | projects/AdamAddon | B | Merged (PR #29) after 1 retry | 0 | Approved, re-approved after Stuck, merged. | First automatic AdamAddon run. Stuck on the commit (allowlist), fixed in the prompt. |
 | 2026-11-25 | #30 Runner reads prompt from origin/main | factory | B | Merged (PR #31) | 0 | Approved, merged, restarted the runner (twice). | Idea came from a gap found in #28. |
+| 2026-12-07 | #32 Runner checks the agent's work (T3.1) | factory | B | Merged (PR #34) | 0 | Commented the 2 rules the spec lost, approved at once (before spec 2), merged. | The comment reached the agent as Q&A, so both rules were built. `checks` came back as a list, not text, so WF4 (#33) had to be fixed. |
 
 ### #25 – question → answer loop (T2.6 test)
 - Adam's answer → WF1b `Approved` (23 s) → WF2 v2 run (28 s) → `Your QA` with PR #26 (1 min 40 s). The agent used the answer (it listed defaults, as Adam asked). The setup (spec and question) was hand-made, and the rest was real.
@@ -66,3 +67,9 @@ One entry per task that goes through the factory. This is the raw material for t
 - **Timeline:** Ideas 14:09 → Your QA 14:13 → Done 14:14. Five minutes from idea to merge.
 - **After the merge:** the runner had to be restarted to load the new code. The first restart didn't pull (local `main` stayed behind), and the second with `scripts/start-runner.sh` did. Lesson: runner code changes need a pull plus a restart, and only the script does both.
 - **Takeaway for the report:** the factory improved itself from a problem it found in its own run (#28 → #30).
+
+### #32 – Runner checks the agent's work (T3.1, runner part)
+- **Timeline:** Ideas 08:45 → spec 08:46 → Adam's comment and Approved 08:53 → Building 08:53 → PR #34 at 08:58 → merged 09:04. About 20 minutes.
+- **Spec (qwen3:8b):** kept the structure of a detailed idea but dropped two rules: no push on a failed check, and "flagged only warns". Adam added them as a comment and approved without waiting for spec 2. The comment still reached the agent as Q&A.
+- **Agent:** 126 lines in `main.py`, 10 new tests (28 in total, all pass). Checks before the push, rename-aware diff, fake `luajit` on PATH in the tests.
+- **Review (Claude):** the agent returned `checks` as a list of `{name, status, command, output}`, but the idea said "plain text". WF4 (#33) was written for text, which would have printed `[object Object]`, and an empty list counts as true in JS. WF4 was fixed to format the list. Lesson: when two halves of a task are built separately, the shared data format must be pinned in the spec, or checked by one end-to-end test.
