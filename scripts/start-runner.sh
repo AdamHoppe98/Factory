@@ -15,6 +15,6 @@ if [ -f .env ]; then set -a; . ./.env; set +a; fi
 if [ "${RUNNER_SANDBOX:-docker}" != "off" ]; then
   [ -n "${CLAUDE_CODE_OAUTH_TOKEN:-}" ] || { echo "CLAUDE_CODE_OAUTH_TOKEN missing: run 'claude setup-token' and put it in .env" >&2; exit 1; }
   # Proxy, closed network and agent image (T3.2). Fast when nothing changed.
-  docker compose -f sandbox/compose.yml up -d --build --quiet-pull >/dev/null
+  docker compose --progress quiet -f sandbox/compose.yml up -d --build
 fi
 exec python3 runner/main.py
