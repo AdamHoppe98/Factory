@@ -202,3 +202,10 @@ Review (Claude): 18/18 tests pass, including all the fake-output cases from the 
 - Cause: the allowlist allows `git add` and `git commit` only as plain single commands. Chained (`&&`, `;`) or compound commands (`$(...)`, heredocs) need approval, which no one can give in a `-p` run. The T2.2 smoke test showed the same thing for `curl … ; echo`. The factory runs (#20, #25) happened to commit with plain commands.
 - Fix: `agent.md` rule 6 now says exactly how to commit (two plain commands, `-m` for title and body). The runner reads the prompt from the main checkout on every run, so the fix applies to the next run.
 - Also seen: AdamAddon's CLAUDE.md asks the agent to check API names against `../wow-ui-source`, but the agent has no network and that folder doesn't exist next to the worktree. So `UnitIsPVP`, `PLAYER_FLAGS_CHANGED` and the badge textures are unverified. A candidate for T3.2 (a read-only copy of wow-ui-source in the agent's container).
+
+## 2026-12-07 – T3.1 runner checks the agent's work
+- T3.1 is split like T2.x: the runner part goes through the factory (#32), and the WF4 part (PR body with the runner's `checks`, the `Flagged` label and warning) is built in an interactive session, since agents can't reach n8n.
+- AdamAddon check (Adam agreed): syntax check of changed `.lua` files, `luajit -b` first (Lua 5.1 like WoW), else `luac -p`. With no checker installed the check is "skipped" and noted in the PR, not stuck. Neither is installed on the host yet (`brew install luajit`). A runtime test isn't possible outside WoW.
+- Factory check: the runner runs `python3 -m unittest` in `runner/` itself. Target is read from the diff, not the spec, so an agent can't dodge a check by changing files outside its stated target.
+- Flag only warns: modified/deleted/renamed existing tests or any `.github/` change → `Flagged`, but the PR still opens. New test files are not flagged. `Flagged` is an extra label, not a state label.
+- Residual risk until T3.2: the runner runs agent-written tests on the host, outside a sandbox.

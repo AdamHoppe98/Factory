@@ -125,7 +125,7 @@ Status: `[ ]` todo, `[~]` in progress, `[x]` done.
 
 ### Phase 3 – Advanced (assignment version 2)
 Required, in this order, after Basic B:
-- [ ] **T3.1** Runner checks the agent's work: is there a code change, and do the tests pass when the runner runs them? If not → `Stuck`. The real test result goes into the PR. A PR that changes existing tests or `.github/` gets the label `Flagged` and a warning. Open point: AdamAddon has no tests (syntax check such as `luac -p` in the container?).
+- [~] **T3.1** Runner checks the agent's work: is there a code change, and do the tests pass when the runner runs them? If not → `Stuck`. The real test result goes into the PR. A PR that changes existing tests or `.github/` gets the label `Flagged` and a warning. Open point: AdamAddon has no tests (syntax check such as `luac -p` in the container?).
 - [ ] **T3.2** Safe agent: the agent runs in its own container on a closed Docker network that reaches only the model. Only the runner holds the GitHub token and pushes. (The runner's configurable agent command from T2.2 is where this plugs in.)
 
 Extensions: Adam picks after Basic B.
