@@ -19,6 +19,10 @@ namespace Survivor.Game
         const float CameraSize = 5f;
         const float EffectScale = 0.5f;
         const float MuzzleDistance = 0.4f; // flash sits this far from the player toward the target
+        const float AttackRange = 2f; // monsters stop and attack within this distance of the player
+        const float AttackInterval = 1f;
+        const int AttackDamage = 10;
+        const int PlayerMaxHp = 100;
         const float BodyHeight = 0.5f; // aim at the middle of a sprite, not the feet
 
         class Monster
@@ -26,6 +30,9 @@ namespace Survivor.Game
             public GameObject Go;
             public SpriteRenderer Renderer;
             public int Row;
+            public Cooldown Attack = new Cooldown(AttackInterval);
+            public float AttackClock; // time since the monster started attacking
+            public bool Attacking;
         }
 
         // A one-shot effect (muzzle flash, impact, explosion) that removes itself when done.
@@ -60,6 +67,7 @@ namespace Survivor.Game
         readonly List<Fx> _fx = new List<Fx>();
         readonly Cooldown _fire = new Cooldown(FireInterval);
         readonly Cooldown _spawn = new Cooldown(SpawnInterval);
+        readonly Health _hp = new Health(PlayerMaxHp);
         float _clock;
 
         void Start()
@@ -194,6 +202,12 @@ namespace Survivor.Game
             float dt = Time.deltaTime;
             _clock += dt;
 
+            if (_hp.IsDead)
+            {
+                UpdateFx(dt);
+                return; // game over: everything stops
+            }
+
             UpdatePlayer(dt);
 
             for (int i = _spawn.Tick(dt); i > 0; i--) SpawnMonster();
@@ -260,10 +274,42 @@ namespace Survivor.Game
             foreach (var m in _monsters)
             {
                 var pos = m.Go.transform.position;
-                var dir = (target - new Vec2(pos.x, pos.y)).Normalized();
-                m.Go.transform.position = pos + new Vector3(dir.X, dir.Y, 0) * (MonsterSpeed * dt);
+                var here = new Vec2(pos.x, pos.y);
+                var dir = (target - here).Normalized();
                 if (dir.X != 0) m.Renderer.flipX = dir.X < 0; // sheet faces right
-                m.Renderer.sprite = _monsterSprites[m.Row, SpriteGrid.Column(Anim.Walk, frame)];
+
+                bool inRange = Targeting.Hit(here, target, AttackRange);
+                if (inRange)
+                {
+                    if (!m.Attacking)
+                    {
+                        m.Attacking = true;
+                        m.AttackClock = 0;
+                    }
+                    m.AttackClock += dt;
+                    for (int i = m.Attack.Tick(dt); i > 0; i--) _hp.Damage(AttackDamage);
+                    m.Renderer.sprite = _monsterSprites[m.Row, SpriteGrid.Column(Anim.Action, SpriteGrid.FrameAt(m.AttackClock))];
+                }
+                else
+                {
+                    m.Attacking = false;
+                    m.Go.transform.position = pos + new Vector3(dir.X, dir.Y, 0) * (MonsterSpeed * dt);
+                    m.Renderer.sprite = _monsterSprites[m.Row, SpriteGrid.Column(Anim.Walk, frame)];
+                }
+            }
+        }
+
+        void OnGUI()
+        {
+            var style = new GUIStyle(GUI.skin.label) { fontSize = 28, fontStyle = FontStyle.Bold };
+            style.normal.textColor = Color.white;
+            GUI.Label(new Rect(16, 12, 300, 40), "HP: " + _hp.Current, style);
+            if (_hp.IsDead)
+            {
+                style.alignment = TextAnchor.MiddleCenter;
+                style.fontSize = 56;
+                style.normal.textColor = Color.red;
+                GUI.Label(new Rect(0, 0, Screen.width, Screen.height), "GAME OVER", style);
             }
         }
 
