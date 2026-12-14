@@ -10,6 +10,7 @@ namespace Survivor.Game
         void Awake()
         {
             Debug.Log(GameInfo.StartMessage());
+            gameObject.AddComponent<GameController>();
         }
     }
 }
