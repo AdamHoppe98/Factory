@@ -242,3 +242,11 @@ Review (Claude): 18/18 tests pass, including all the fake-output cases from the 
 - A task counts as done on the first run when it was merged after exactly one run, with no question and no stuck.
 - Stage times use the first `Ready for approval` after refining starts, and the first `Approved` after that. Two early test issues had labels set by hand in a different order, which gave negative times.
 - Snapshot in `documentation/metrics.md` for the report. First numbers: 13 tasks, 11 merged, 7 of 11 done on the first run, median 12.4 minutes from idea to merge.
+
+## 2026-12-14 – T4.0/T4.1: a Unity game as the second project
+- Q (Adam): instead of only AdamAddon tasks in T4.1, build a new project, a small game, to show the factory can build all kinds of projects? A: yes. The assignment itself lists "run tasks that are not about the factory, for example a small chess game". AdamAddon shows work in an existing codebase. The game shows a project built from an empty folder, on a third stack (Python, Lua, C#).
+- Engine: Unity (Adam's pick, over a Python or browser game). Game: a 2D survivor-like roguelite. Monsters spawn from the edges, the player's gun fires automatically at them, and the player only moves and dodges.
+- Location: a plain folder `projects/Survivor` (working name), with no own repo or subtree. Why: no extra token or sync Action, and a second subtree wouldn't show anything new.
+- The agent can't run Unity (no Editor, license or network in the sandbox), the same as WoW for AdamAddon. So: (1) the agent only writes C# scripts, and the game builds its objects in code from one `Bootstrap` object, so no agent edits scene or prefab YAML. (2) Game logic goes in plain C# (`Core`, an asmdef with no engine references), and the runner tests it with `dotnet test` in the sandbox. (3) Adam's QA is pressing Play in Unity. Unity batchmode compile on the host was rejected: slow, and it runs outside the sandbox.
+- T4.0 setup is done interactively by Claude (Adam's pick, over a factory task), so the game itself is built only by the factory. Adam creates the empty Unity project once.
+- T4.1 mix: mostly game tasks, plus one AdamAddon task that also closes T3.3 (wow-ui-source has only been tested in a throwaway repo, not in a real run).

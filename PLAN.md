@@ -138,7 +138,15 @@ Extensions: Adam picks after Basic B.
 - Metrics: done on the first run, questions, stuck, time per task.
 
 ### Phase 4 – Evaluation and report
-- [ ] **T4.1** Run several AdamAddon tasks.
+- [ ] **T4.0** Second project: a Unity game in `projects/Survivor` (decided 2026-12-14, see `decisions.md`). Setup, done interactively:
+  - Adam: create an empty 2D Unity project in `projects/Survivor` with one scene and a `Bootstrap` GameObject.
+  - `.gitignore` for Unity (`Library/`, `Temp/`, `Logs/`, `obj/`, `UserSettings/`, ...). Commit only `Assets/`, `Packages/` and `ProjectSettings/`.
+  - Code layout: `Assets/Scripts/Core/` (plain C#, asmdef with no engine references), `Assets/Scripts/Game/` (MonoBehaviours that build everything in code), `Tests/` (an NUnit project that compiles the Core files).
+  - Sandbox image: .NET SDK, with NUnit packages restored into the image (no network at run time). Agent allowlist: `dotnet test`/`dotnet build`.
+  - Runner check: changed files under `projects/Survivor/` → `dotnet test` (a `csharp-tests` check). Runner tests for it.
+  - New Target `projects/Survivor` in the spec template, issue template, `refine.md` (a project description and Play-mode test steps) and `agent.md` (Unity rules: scripts only, no scene YAML, logic in Core with tests). Update `CLAUDE.md`/`README.md`.
+  - Smoke test: a tiny factory task that passes the C# check end to end.
+- [ ] **T4.1** Run real tasks: 3–5 game tasks that grow the game step by step (player movement → enemies spawn at the edges → auto-gun on the nearest enemy → HP and game over → XP/level-up or difficulty curve), plus 1 AdamAddon task that also closes T3.3. Log every run, then rerun `scripts/metrics.py`.
 - [ ] **T4.2** Write the evaluation (where it worked, where it stopped, where Adam stepped in) from `evaluation-log.md`.
 - [ ] **T4.3** Write the report (max 5 pages) in `documentation/report/`.
 
