@@ -267,3 +267,4 @@ Review (Claude): 18/18 tests pass, including all the fake-output cases from the 
 - Metrics snapshot refreshed: 18 tasks, 16 merged, 11 done on the first run (69%), median 14.5 minutes from idea to merge.
 - Finding (#51): qwen's spec 2 dropped most of Adam's answers, and the agent built the spec. Not fixed. It is input for the evaluation.
 - T4.2 (2026-12-14): the evaluation is a separate file, `documentation/evaluation.md` (about 1.5 pages), condensed from the log and metrics. The report (T4.3) shortens it into its evaluation section. Main conclusion: the human gates and the local refine model, not the coding agent, limit quality.
+- T4.3 (2026-12-14): report draft in `documentation/report/report.md` (about 2,400 words, about 5 pages), following the suggested structure in `alreadySetup.md`. Permissions and safety are in the implementation section as a table: what the agent, the runner and n8n, and Adam may each do.
