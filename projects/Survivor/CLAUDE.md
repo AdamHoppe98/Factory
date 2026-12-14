@@ -43,4 +43,5 @@ There is no Unity Editor in the agent's container, so nothing checks the Unity c
 ## Game so far
 - Empty scene. `Bootstrap` logs "Survivor started".
 - `Bootstrap` adds `Game/GameController.cs`, which builds everything in code: ortho camera following the player, tiled ground, player (WASD/arrows, idle/walk by facing), a monster every 2 s at the screen edge (random type, walk animation, flipped when moving left) walking at the player, and a gun that fires every 1.5 s at the nearest monster; a bullet hit removes the monster. No health, score or game over yet.
-- Core helpers: `Vec2`, `SpriteGrid` (frame math), `FacingMath`, `Targeting`, `Cooldown`, `SpawnMath`.
+- Core helpers: `Vec2`, `SpriteGrid` (frame math), `FacingMath`, `Targeting`, `Cooldown`, `SpawnMath`, `EffectGrid` (effect frames, angle).
+- Shots use `Effects.png`: looping rotated bullet, muzzle flash on fire, impact where a bullet hits, explosion where a monster dies; one-shot effects remove themselves.
