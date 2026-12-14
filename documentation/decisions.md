@@ -266,3 +266,4 @@ Review (Claude): 18/18 tests pass, including all the fake-output cases from the 
 - Q: also run one AdamAddon task in T4.1, to close T3.3 with a real run? A (Adam): skip it. T4.1 is 5 game tasks (#44, #46, #48, #50, #51). T3.3 counts as done on its throwaway-repo test (real names found with file:line, a made-up one reported as "not found"), without a production run. The report must say so.
 - Metrics snapshot refreshed: 18 tasks, 16 merged, 11 done on the first run (69%), median 14.5 minutes from idea to merge.
 - Finding (#51): qwen's spec 2 dropped most of Adam's answers, and the agent built the spec. Not fixed. It is input for the evaluation.
+- T4.2 (2026-12-14): the evaluation is a separate file, `documentation/evaluation.md` (about 1.5 pages), condensed from the log and metrics. The report (T4.3) shortens it into its evaluation section. Main conclusion: the human gates and the local refine model, not the coding agent, limit quality.

@@ -147,7 +147,7 @@ Extensions: Adam picks after Basic B.
   - New Target `projects/Survivor` in the spec template, issue template, `refine.md` (a project description and Play-mode test steps) and `agent.md` (Unity rules: scripts only, no scene YAML, logic in Core with tests). Update `CLAUDE.md`/`README.md`.
   - Smoke test: a tiny factory task that passes the C# check end to end.
 - [x] **T4.1** Run real tasks: 3–5 game tasks that grow the game step by step (player movement → enemies spawn at the edges → auto-gun on the nearest enemy → HP and game over → XP/level-up or difficulty curve), plus 1 AdamAddon task that also closes T3.3. Log every run, then rerun `scripts/metrics.py`.
-- [ ] **T4.2** Write the evaluation (where it worked, where it stopped, where Adam stepped in) from `evaluation-log.md`.
+- [~] **T4.2** Write the evaluation (where it worked, where it stopped, where Adam stepped in) from `evaluation-log.md`.
 - [ ] **T4.3** Write the report (max 5 pages) in `documentation/report/`.
 
 ## 8. Open points
