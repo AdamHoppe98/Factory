@@ -33,12 +33,14 @@ The runner does not trust the agent's own "tests pass". When the agent reports `
 1. **Commits:** no commit on `issue-N` vs the base (`origin/main`, else `main`) gives `stuck` with "Agent reported done but made no commits."
 2. **Tests:** if files outside `projects/` changed, it runs `python3 -m unittest` (in `runner/` if that folder exists, else the repo root), 5 minute timeout.
 3. **Lua syntax:** for each changed `.lua` file under `projects/AdamAddon/` it runs `luajit -b <file> /dev/null`, In the sandbox luajit is always there. With `RUNNER_SANDBOX=off` it falls back to `luac -p`, and with neither tool the check is `skipped`.
+4. **C# tests (Survivor):** if files under `projects/Survivor/` changed, it runs `dotnet test Tests` in that folder (5 minute timeout). The sandbox image has the .NET SDK and the NuGet packages, since the check has no network. Without `dotnet` on the host (`RUNNER_SANDBOX=off`) the check is `skipped`.
+5. **Unity .meta files:** if files under `projects/Survivor/Assets/` changed, the runner itself checks that every file and folder there has a `.meta`, that every `.meta` has its asset, and that no GUID is used twice. Unity breaks references without them, and the agent can't open Unity to notice.
 
 A failed check gives `stuck` with "Runner checks failed: <names>", and the branch is **not** pushed.
 
 New run fields:
 
-- `checks`: list of `{name, status, command, output}`. `name` is `tests` or `lua-syntax`, `status` is `passed`, `failed` or `skipped`, `output` is the last 30 lines. Empty if no check ran.
+- `checks`: list of `{name, status, command, output}`. `name` is `tests`, `lua-syntax`, `csharp-tests` or `unity-meta`, `status` is `passed`, `failed` or `skipped`, `output` is the last 30 lines. Empty if no check ran.
 - `flagged`: `true` if the run modified, deleted or renamed an existing test file, or changed anything in `.github/`. New test files do not count.
 - `flag_reasons`: list of strings, one per reason.
 

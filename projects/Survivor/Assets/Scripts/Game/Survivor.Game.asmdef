@@ -1,0 +1,14 @@
+{
+    "name": "Survivor.Game",
+    "rootNamespace": "Survivor.Game",
+    "references": ["Survivor.Core", "Unity.InputSystem"],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

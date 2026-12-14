@@ -1,7 +1,7 @@
 <!-- factory:spec -->
 ## Spec for #<issue number>
 
-**Target:** <factory | projects/AdamAddon>
+**Target:** <factory | projects/AdamAddon | projects/Survivor>
 
 ### Goal
 <One or two sentences: what to build or change, in plain words.>

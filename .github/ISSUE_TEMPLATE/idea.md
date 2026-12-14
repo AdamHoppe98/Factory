@@ -9,4 +9,4 @@ labels: Ideas
 
 **Why:** <optional>
 
-**Target:** <factory | projects/AdamAddon | not sure>
+**Target:** <factory | projects/AdamAddon | projects/Survivor | not sure>

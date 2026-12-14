@@ -11,5 +11,6 @@ A small software factory, built as an exam project. You write a task as a GitHub
 | `n8n/workflows/` | Exported n8n workflows (JSON) |
 | `runner/` | Python runner that starts the coding agent |
 | `prompts/`, `templates/` | AI step prompt, agent prompt, spec template |
-| `projects/AdamAddon/` | Project the factory builds (git subtree) |
+| `projects/AdamAddon/` | Project the factory builds: a Lua WoW addon (git subtree) |
+| `projects/Survivor/` | Project the factory builds from scratch: a 2D Unity game (C#) |
 | `documentation/` | Decision log, evaluation log, report |

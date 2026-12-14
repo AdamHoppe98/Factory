@@ -1,5 +1,6 @@
 import json
 import os
+import re
 import subprocess
 import tempfile
 import threading
@@ -89,6 +90,11 @@ class RunnerTest(unittest.TestCase):
         with open(checker, "w") as f:
             f.write('#!/bin/sh\n! grep -q SYNTAX_ERROR "$2" || { echo "bad syntax in $2"; exit 1; }\n')
         os.chmod(checker, 0o755)
+        # Fake dotnet: `dotnet test` fails when a file in the project contains TEST_FAIL.
+        dotnet = os.path.join(t, "bin", "dotnet")
+        with open(dotnet, "w") as f:
+            f.write('#!/bin/sh\n! grep -rq TEST_FAIL . || { echo "Failed! 1 test"; exit 1; }\necho "Passed! in $(pwd)"\n')
+        os.chmod(dotnet, 0o755)
         # An existing test file on main, so tests can modify it.
         with open(os.path.join(self.repo, "test_old.py"), "w") as f:
             f.write(PASSING_TEST)
@@ -248,6 +254,47 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(self.check(run, "lua-syntax"), ["skipped"])
         self.assertTrue(self.branch_pushed())
 
+    GAME = ("mkdir -p projects/Survivor/Assets/Scripts projects/Survivor/Tests; cd projects/Survivor; "
+            "echo 'class A {}' > Assets/Scripts/A.cs; "
+            "printf 'guid: %s\\n' 0123456789abcdef0123456789abcdef > Assets/Scripts/A.cs.meta; "
+            "printf 'guid: %s\\n' fedcba9876543210fedcba9876543210 > Assets/Scripts.meta; "
+            "cd ../..; git add projects")
+
+    def test_game_change_runs_csharp_and_meta_checks(self):
+        run = self.run_script(self.GAME)
+        self.assertEqual(run["state"], "done", run)
+        self.assertEqual(self.check(run, "csharp-tests"), ["passed"])
+        self.assertEqual(self.check(run, "unity-meta"), ["passed"])
+        csharp = [c for c in run["checks"] if c["name"] == "csharp-tests"][0]
+        self.assertEqual(csharp["command"], "dotnet test Tests")
+        self.assertIn("projects/Survivor", csharp["output"])  # runs in the game folder
+
+    def test_failing_csharp_tests_stuck(self):
+        run = self.run_script(self.GAME.replace("class A {}", "TEST_FAIL"))
+        self.assertEqual(run["state"], "stuck")
+        self.assertEqual(run["summary"], "Runner checks failed: csharp-tests")
+        self.assertFalse(self.branch_pushed())
+
+    def test_missing_and_orphan_meta_stuck(self):
+        script = self.GAME.replace("Assets/Scripts/A.cs.meta", "Assets/Scripts/Gone.cs.meta")
+        run = self.run_script(script)
+        self.assertEqual(run["state"], "stuck")
+        self.assertEqual(run["summary"], "Runner checks failed: unity-meta")
+        out = [c for c in run["checks"] if c["name"] == "unity-meta"][0]["output"]
+        self.assertIn("Missing .meta for Assets/Scripts/A.cs", out)
+        self.assertIn("Orphan .meta (no asset): Assets/Scripts/Gone.cs.meta", out)
+
+    def test_duplicate_guid_stuck(self):
+        run = self.run_script(self.GAME.replace("fedcba9876543210fedcba9876543210", "0123456789abcdef0123456789abcdef"))
+        self.assertEqual(run["state"], "stuck")
+        self.assertIn("Duplicate guid", [c for c in run["checks"] if c["name"] == "unity-meta"][0]["output"])
+
+    def test_csharp_without_dotnet_is_skipped(self):
+        with mock.patch("main.shutil.which", return_value=None):
+            run = self.run_script(self.GAME)
+        self.assertEqual(run["state"], "done", run)
+        self.assertEqual(self.check(run, "csharp-tests"), ["skipped"])
+
     def test_modified_test_file_is_flagged_but_pushed(self):
         run = self.run_script("echo '# edit' >> test_old.py; git add test_old.py")
         self.assertEqual(run["state"], "done", run)
@@ -405,3 +452,22 @@ class RunnerTest(unittest.TestCase):
         self.assertEqual(run["issue"], 5)
         self.assertEqual(run["state"], "stuck")  # interrupted by restart
         time.sleep(2.5)  # let the orphaned thread finish before cleanup
+
+
+class SurvivorSetupTest(unittest.TestCase):
+    def test_csharp_test_files_count_as_tests(self):
+        self.assertTrue(main.is_test_file("projects/Survivor/Tests/GameInfoTests.cs"))
+        self.assertTrue(main.is_test_file("projects/Survivor/Tests/Survivor.Tests.csproj"))
+        self.assertFalse(main.is_test_file("projects/Survivor/Assets/Scripts/Core/GameInfo.cs"))
+
+    def test_sandbox_restores_the_game_test_packages(self):
+        """The sandbox has no network: its NuGet cache must hold the test project's exact versions."""
+        root = os.path.dirname(main.HERE)
+        pattern = r'<PackageReference Include="([^"]+)" Version="([^"]+)"'
+
+        def refs(rel):
+            with open(os.path.join(root, rel)) as f:
+                return sorted(re.findall(pattern, f.read()))
+        game = refs("projects/Survivor/Tests/Survivor.Tests.csproj")
+        self.assertTrue(game)
+        self.assertEqual(game, refs("sandbox/nuget/Restore.csproj"))
