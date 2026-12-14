@@ -14,8 +14,8 @@ namespace Survivor.Game
         const float BulletSpeed = 9f;
         const float BulletLife = 3f;
         const float BulletHitRadius = 0.4f;
-        const float FireInterval = 1.5f;
-        const float SpawnInterval = 2f;
+        const float FireInterval = 0.75f;
+        const float SpawnInterval = 0.75f;
         const float CameraSize = 5f;
         const float EffectScale = 0.5f;
         const float MuzzleDistance = 0.4f; // flash sits this far from the player toward the target
