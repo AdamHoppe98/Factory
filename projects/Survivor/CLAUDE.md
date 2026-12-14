@@ -22,6 +22,12 @@ There is no Unity Editor in the agent's container, so nothing checks the Unity c
   - Rows, **top to bottom**: slime, goblin, skeleton, bat (one monster type per row). Row `r` starts at `y = (3 - r) * 112`.
   - Every monster **faces right**. Flip it (`SpriteRenderer.flipX`) when it moves left.
   - Pivot `(0.5, 4f / 112f)`: the feet (or the bottom of the slime or bat) are 4 px above the cell's bottom. Same import settings as the player.
+- **Effects:** `Assets/Resources/Sprites/Effects.png`, loaded with `Resources.Load<Texture2D>("Sprites/Effects")`. **8 columns × 4 rows, 200 × 176 px per cell** (1600 × 704 px). Rows don't all use 8 frames:
+  - Row 0: bullet, 6 frames, a flying shot that **points right** (rotate it to its direction).
+  - Row 1: muzzle flash, 4 frames, points right.
+  - Row 2: impact (bullet hits a monster), 6 frames.
+  - Row 3: explosion, 8 frames.
+  - Rows top to bottom, so row `r` starts at `y = (3 - r) * 176`. Every effect is centered in its cell: pivot `(0.5, 0.5)`. Same import settings as the player.
 - `images/` (outside `Assets/`, so Unity ignores it) has Adam's source sheets and `make_sheet.py`, which made the grids. Don't change them.
 - Put the frame math (which cell holds frame N of animation A in direction D) in Core, where it can be tested.
 
