@@ -1,0 +1,17 @@
+fileFormatVersion: 2
+guid: c08aeb96e6da4c8da6fa2bb62c7348f4
+TextureImporter:
+  mipmaps:
+    enableMipMap: 0
+  textureSettings:
+    filterMode: 0
+  alphaIsTransparency: 1
+  textureType: 8
+  textureShape: 1
+  spriteMode: 1
+  spritePixelsToUnits: 100
+  textureCompression: 0
+  maxTextureSize: 4096
+  userData: 
+  assetBundleName: 
+  assetBundleVariant: 
