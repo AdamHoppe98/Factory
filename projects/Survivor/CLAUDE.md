@@ -17,7 +17,12 @@ There is no Unity Editor in the agent's container, so nothing checks the Unity c
   - Rows, **top to bottom** in the image: down, left, right, up. Unity's texture y runs from the bottom, so the rect for row `r` starts at `y = (3 - r) * 136`.
   - In every cell the head is centered and the feet are 4 px above the cell's bottom. Use pivot `(0.5, 4f / 136f)` in `Sprite.Create`, so the feet are at the object's position. 100 pixels per unit makes the character about 1.1 units tall.
   - Import settings: Point filter, no compression, no mipmaps.
-- `images/` (outside `Assets/`, so Unity ignores it) has Adam's source sheet and `make_player_sheet.py`, which made the grid. Don't change either.
+- **Monsters:** `Assets/Resources/Sprites/Monsters.png`, loaded with `Resources.Load<Texture2D>("Sprites/Monsters")`. The same kind of grid: **12 columns × 4 rows, 160 × 112 px per cell** (1920 × 448 px).
+  - Columns 0–3: idle. 4–7: walk. 8–11: attack. Each animation has 4 frames.
+  - Rows, **top to bottom**: slime, goblin, skeleton, bat (one monster type per row). Row `r` starts at `y = (3 - r) * 112`.
+  - Every monster **faces right**. Flip it (`SpriteRenderer.flipX`) when it moves left.
+  - Pivot `(0.5, 4f / 112f)`: the feet (or the bottom of the slime or bat) are 4 px above the cell's bottom. Same import settings as the player.
+- `images/` (outside `Assets/`, so Unity ignores it) has Adam's source sheets and `make_sheet.py`, which made the grids. Don't change them.
 - Put the frame math (which cell holds frame N of animation A in direction D) in Core, where it can be tested.
 
 ## Rules
@@ -31,4 +36,4 @@ There is no Unity Editor in the agent's container, so nothing checks the Unity c
 
 ## Game so far
 - Empty scene. `Bootstrap` logs "Survivor started".
-- Player sprite sheet ready in `Assets/Resources/Sprites/Player.png`, not used yet.
+- Sprite sheets ready, not used yet: `Player.png` and `Monsters.png` in `Assets/Resources/Sprites/`.
