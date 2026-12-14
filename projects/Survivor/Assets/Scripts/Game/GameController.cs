@@ -17,6 +17,8 @@ namespace Survivor.Game
         const float FireInterval = 1.5f;
         const float SpawnInterval = 2f;
         const float CameraSize = 5f;
+        const float EffectScale = 0.5f;
+        const float MuzzleDistance = 0.4f; // flash sits this far from the player toward the target
         const float BodyHeight = 0.5f; // aim at the middle of a sprite, not the feet
 
         class Monster
@@ -26,9 +28,20 @@ namespace Survivor.Game
             public int Row;
         }
 
+        // A one-shot effect (muzzle flash, impact, explosion) that removes itself when done.
+        class Fx
+        {
+            public GameObject Go;
+            public SpriteRenderer Renderer;
+            public Effect Kind;
+            public float Age;
+        }
+
         class Bullet
         {
             public GameObject Go;
+            public SpriteRenderer Renderer;
+            public float Age;
             public Vec2 Dir;
             public float Life = BulletLife;
         }
@@ -36,7 +49,7 @@ namespace Survivor.Game
         Camera _cam;
         Sprite[,] _playerSprites;
         Sprite[,] _monsterSprites;
-        Sprite _dot;
+        Sprite[,] _effectSprites; // [effect row, frame]
 
         GameObject _player;
         SpriteRenderer _playerRenderer;
@@ -44,13 +57,14 @@ namespace Survivor.Game
 
         readonly List<Monster> _monsters = new List<Monster>();
         readonly List<Bullet> _bullets = new List<Bullet>();
+        readonly List<Fx> _fx = new List<Fx>();
         readonly Cooldown _fire = new Cooldown(FireInterval);
         readonly Cooldown _spawn = new Cooldown(SpawnInterval);
         float _clock;
 
         void Start()
         {
-            _dot = MakeDot();
+            _effectSprites = LoadEffects();
             _playerSprites = LoadGrid("Sprites/Player", 192, 136);
             _monsterSprites = LoadGrid("Sprites/Monsters", 160, 112);
             SetupCamera();
@@ -63,13 +77,57 @@ namespace Survivor.Game
 
         // ---- setup ----
 
-        static Sprite MakeDot()
+        // Cuts the effects sheet (8 x 4 cells of 200 x 176 px) into centered sprites [row from top, frame].
+        static Sprite[,] LoadEffects()
         {
-            var tex = new Texture2D(1, 1);
-            tex.SetPixel(0, 0, Color.white);
-            tex.Apply();
+            const int w = 200, h = 176;
+            var tex = Resources.Load<Texture2D>("Sprites/Effects");
+            if (tex == null)
+            {
+                Debug.LogError("Missing sprite sheet: Sprites/Effects");
+                return null;
+            }
             tex.filterMode = FilterMode.Point;
-            return Sprite.Create(tex, new Rect(0, 0, 1, 1), new Vector2(0.5f, 0.5f), 1f);
+            var sprites = new Sprite[EffectGrid.Rows, EffectGrid.Columns];
+            for (int r = 0; r < EffectGrid.Rows; r++)
+            {
+                for (int c = 0; c < EffectGrid.Columns; c++)
+                {
+                    var rect = new Rect(c * w, (EffectGrid.Rows - 1 - r) * h, w, h);
+                    sprites[r, c] = Sprite.Create(tex, rect, new Vector2(0.5f, 0.5f), 100f);
+                }
+            }
+            return sprites;
+        }
+
+        Sprite EffectSprite(Effect e, int frame) => _effectSprites[(int)e, frame];
+
+        void SpawnFx(Effect kind, Vec2 pos, float angle)
+        {
+            var go = new GameObject("Fx " + kind);
+            go.transform.position = new Vector3(pos.X, pos.Y, 0);
+            go.transform.rotation = Quaternion.Euler(0, 0, angle);
+            go.transform.localScale = new Vector3(EffectScale, EffectScale, 1f);
+            var sr = go.AddComponent<SpriteRenderer>();
+            sr.sortingOrder = 40;
+            sr.sprite = EffectSprite(kind, 0);
+            _fx.Add(new Fx { Go = go, Renderer = sr, Kind = kind });
+        }
+
+        void UpdateFx(float dt)
+        {
+            for (int i = _fx.Count - 1; i >= 0; i--)
+            {
+                var fx = _fx[i];
+                fx.Age += dt;
+                if (EffectGrid.IsFinished(fx.Kind, fx.Age))
+                {
+                    Destroy(fx.Go);
+                    _fx.RemoveAt(i);
+                    continue;
+                }
+                fx.Renderer.sprite = EffectSprite(fx.Kind, EffectGrid.OnceFrame(fx.Kind, fx.Age));
+            }
         }
 
         // Cuts an even 12 x 4 grid into sprites [row from top, column], pivot 4 px above the cell bottom.
@@ -132,7 +190,7 @@ namespace Survivor.Game
 
         void Update()
         {
-            if (_playerSprites == null || _monsterSprites == null) return;
+            if (_playerSprites == null || _monsterSprites == null || _effectSprites == null) return;
             float dt = Time.deltaTime;
             _clock += dt;
 
@@ -143,6 +201,7 @@ namespace Survivor.Game
 
             UpdateMonsters(dt);
             UpdateBullets(dt);
+            UpdateFx(dt);
         }
 
         void LateUpdate()
@@ -224,14 +283,19 @@ namespace Survivor.Game
             int i = Targeting.NearestIndex(origin, centers);
             if (i < 0) return;
 
+            var dir = (centers[i] - origin).Normalized();
+            float angle = EffectGrid.AngleDegrees(dir);
+
             var go = new GameObject("Bullet");
             go.transform.position = new Vector3(origin.X, origin.Y, 0);
-            go.transform.localScale = new Vector3(0.18f, 0.18f, 1f);
+            go.transform.rotation = Quaternion.Euler(0, 0, angle); // sheet points right
+            go.transform.localScale = new Vector3(EffectScale, EffectScale, 1f);
             var sr = go.AddComponent<SpriteRenderer>();
-            sr.sprite = _dot;
-            sr.color = new Color(1f, 0.9f, 0.2f);
+            sr.sprite = EffectSprite(Effect.Bullet, 0);
             sr.sortingOrder = 30;
-            _bullets.Add(new Bullet { Go = go, Dir = (centers[i] - origin).Normalized() });
+            _bullets.Add(new Bullet { Go = go, Renderer = sr, Dir = dir });
+
+            SpawnFx(Effect.Muzzle, origin + dir * MuzzleDistance, angle);
         }
 
         void UpdateBullets(float dt)
@@ -242,6 +306,8 @@ namespace Survivor.Game
                 var pos = bullet.Go.transform.position + new Vector3(bullet.Dir.X, bullet.Dir.Y, 0) * (BulletSpeed * dt);
                 bullet.Go.transform.position = pos;
                 bullet.Life -= dt;
+                bullet.Age += dt;
+                bullet.Renderer.sprite = EffectSprite(Effect.Bullet, EffectGrid.LoopFrame(Effect.Bullet, bullet.Age));
 
                 bool used = bullet.Life <= 0;
                 var bp = new Vec2(pos.x, pos.y);
@@ -249,6 +315,9 @@ namespace Survivor.Game
                 {
                     if (Targeting.Hit(bp, MonsterCenter(_monsters[m]), BulletHitRadius))
                     {
+                        var hitAt = MonsterCenter(_monsters[m]);
+                        SpawnFx(Effect.Impact, bp, EffectGrid.AngleDegrees(bullet.Dir));
+                        SpawnFx(Effect.Explosion, hitAt, 0f);
                         Destroy(_monsters[m].Go);
                         _monsters.RemoveAt(m);
                         used = true;
