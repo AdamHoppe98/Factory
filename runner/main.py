@@ -26,6 +26,9 @@ clean checkout of the fetched commit, in a container with no network at all):
      (in runner/ if it exists, else the worktree root), 5 minute timeout.
   3. Changed .lua files under projects/AdamAddon/ -> `luajit -b` or `luac -p`
      per file. If neither tool is installed the check is "skipped".
+  4. Changed files under projects/Survivor/ (Unity game) -> `dotnet test Tests`
+     ("csharp-tests", skipped without dotnet), and, if Assets/ changed, "unity-meta":
+     every asset has a .meta, no .meta without its asset, no duplicate GUIDs.
   A failed check -> "stuck", "Runner checks failed: <names>", branch NOT pushed.
 
 Extra run fields:
@@ -74,6 +77,7 @@ LOG_TAIL_LINES = 30
 TEST_TIMEOUT = 5 * 60
 LUA_TIMEOUT = 60
 ADDON_DIR = "projects/AdamAddon/"
+GAME_DIR = "projects/Survivor/"
 SANDBOX_NETWORK = "factory-sandbox"
 WOW_UI_SOURCE_MOUNT = "/ref/wow-ui-source"
 PROXY_URL = "http://factory-proxy:3128"
@@ -90,6 +94,7 @@ ALLOWED_TOOLS = ",".join([
     "Bash(git status:*)", "Bash(git diff:*)", "Bash(git log:*)",
     "Bash(git add:*)", "Bash(git commit:*)", "Bash(git show:*)",
     "Bash(ls:*)", "Bash(mkdir:*)", "Bash(python3 -m unittest:*)",
+    "Bash(dotnet test:*)", "Bash(dotnet build:*)",
 ])
 
 
@@ -340,9 +345,11 @@ def changed_files(path, base, head="HEAD"):
 
 def is_test_file(path):
     name = os.path.basename(path)
-    folders = path.split("/")[:-1]
+    folders = [f.lower() for f in path.split("/")[:-1]]
+    stem = os.path.splitext(name)[0]
     return (name.startswith("test_") or name.startswith("test.")
-            or os.path.splitext(name)[0].endswith(("_test", ".test"))
+            or stem.endswith(("_test", ".test"))
+            or (name.endswith(".cs") and stem.endswith(("Test", "Tests")))
             or "tests" in folders or "test" in folders)
 
 
@@ -394,6 +401,33 @@ def lua_command():
     return None
 
 
+def unity_meta_check(project):
+    """Unity needs a .meta (with a unique GUID) next to every file and folder in Assets/."""
+    assets = os.path.join(project, "Assets")
+    problems, guids = [], {}
+    for dirpath, dirnames, filenames in os.walk(assets):
+        names = set(dirnames) | set(filenames)
+        for name in sorted(names):
+            rel = os.path.relpath(os.path.join(dirpath, name), project)
+            if name.endswith(".meta"):
+                if name[:-5] not in names:
+                    problems.append("Orphan .meta (no asset): " + rel)
+                    continue
+                with open(os.path.join(dirpath, name), errors="replace") as f:
+                    m = re.search(r"^guid: *([0-9a-f]{32})\s*$", f.read(), re.M)
+                if not m:
+                    problems.append("No valid guid in " + rel)
+                elif m.group(1) in guids:
+                    problems.append("Duplicate guid in %s and %s" % (guids[m.group(1)], rel))
+                else:
+                    guids[m.group(1)] = rel
+            elif not name.startswith(".") and name + ".meta" not in names:
+                problems.append("Missing .meta for " + rel)
+    return {"name": "unity-meta", "status": "failed" if problems else "passed",
+            "command": "runner: .meta check of %s/Assets" % os.path.basename(project),
+            "output": tail_lines("\n".join(problems) or "%d assets, all with a .meta." % len(guids))}
+
+
 def run_checks(path, files):
     checks = []
     if any(not p.startswith("projects/") for _, p, _ in files):
@@ -414,6 +448,16 @@ def run_checks(path, files):
                 "command": "; ".join(c["command"] for c in results),
                 "output": tail_lines("\n".join(c["output"] for c in results if c["output"])),
             })
+    game = [p for _, p, _ in files if p.startswith(GAME_DIR)]
+    if game:
+        project = os.path.join(path, GAME_DIR.rstrip("/"))
+        if sandboxed() or shutil.which("dotnet"):
+            checks.append(run_check("csharp-tests", ["dotnet", "test", "Tests"], project, TEST_TIMEOUT, root=path))
+        else:
+            checks.append({"name": "csharp-tests", "status": "skipped", "command": "dotnet test Tests",
+                           "output": "No dotnet on PATH."})
+        if any(p.startswith(GAME_DIR + "Assets/") for p in game):
+            checks.append(unity_meta_check(project))
     return checks
 
 

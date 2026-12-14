@@ -138,7 +138,7 @@ Extensions: Adam picks after Basic B.
 - Metrics: done on the first run, questions, stuck, time per task.
 
 ### Phase 4 – Evaluation and report
-- [ ] **T4.0** Second project: a Unity game in `projects/Survivor` (decided 2026-12-14, see `decisions.md`). Setup, done interactively:
+- [~] **T4.0** Second project: a Unity game in `projects/Survivor` (decided 2026-12-14, see `decisions.md`). Setup, done interactively:
   - Adam: create an empty 2D Unity project in `projects/Survivor` with one scene and a `Bootstrap` GameObject.
   - `.gitignore` for Unity (`Library/`, `Temp/`, `Logs/`, `obj/`, `UserSettings/`, ...). Commit only `Assets/`, `Packages/` and `ProjectSettings/`.
   - Code layout: `Assets/Scripts/Core/` (plain C#, asmdef with no engine references), `Assets/Scripts/Game/` (MonoBehaviours that build everything in code), `Tests/` (an NUnit project that compiles the Core files).

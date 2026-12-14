@@ -19,6 +19,7 @@ These rules are for interactive sessions with Adam. **Factory agent runs** (`pro
 - **Runner:** Python on the Mac host, port 8787, in `runner/`. One run at a time, 30-minute timeout, git worktree per run.
 - **Coding agent:** `claude -p` with Sonnet (subscription login). The prompt wrapper is in `prompts/agent.md`.
 - **Built project:** `projects/AdamAddon/`, a git subtree of `github.com/AdamHoppe98/AdamAddon` (a Lua WoW addon). A GitHub Action pushes it to the AdamAddon repo after every merge (`documentation/adamaddon-sync.md`).
+- **Second built project:** `projects/Survivor/`, a 2D Unity game (C#) built from scratch, as a plain folder (T4.0). Logic in plain C# with NUnit tests that run with `dotnet test` in the sandbox. Adam tests in Unity. Rules in `projects/Survivor/CLAUDE.md`.
 
 ## Conventions
 - State labels (exactly one per issue): `Ideas`, `Refining`, `Ready for approval`, `Approved`, `Building`, `Waiting for you`, `Stuck`, `Your QA`, `Done`.
@@ -26,7 +27,7 @@ These rules are for interactive sessions with Adam. **Factory agent runs** (`pro
 - Branch is `issue-N`, and the PR body contains `Closes #N`.
 - Bot comments start with a hidden marker: `<!-- factory:spec -->`, `<!-- factory:question -->` or `<!-- factory:status -->`. A comment without a marker is a human comment.
 - The latest `factory:spec` comment is the current spec.
-- The spec field `Target:` is `factory` or `projects/AdamAddon`. Agents only change files inside the target.
+- The spec field `Target:` is `factory`, `projects/AdamAddon` or `projects/Survivor`. Agents only change files inside the target.
 - The agent ends every run with a fenced JSON block: `{"status":"done|question|stuck","summary":"...","question":"...","tests":"..."}`.
 - n8n only processes issues and comments written by `AdamHoppe98`.
 
@@ -40,5 +41,5 @@ These rules are for interactive sessions with Adam. **Factory agent runs** (`pro
 - **Factory agent runs:** work only on branch `issue-N`, never push to `main`. Adam reviews the PR.
 - Never merge PRs and never force-push. Adam merges.
 - Never commit secrets: no tokens, API keys or n8n credentials. Use env vars. `.env` and local MCP secrets are git-ignored.
-- Don't edit `projects/AdamAddon/` outside a task that targets it. Sync it with `git subtree pull`, never by hand-copying files. Addon changes go through Factory, not straight into the AdamAddon repo.
+- Don't edit `projects/AdamAddon/` or `projects/Survivor/` outside a task that targets it. Sync AdamAddon with `git subtree pull`, never by hand-copying files. Addon changes go through Factory, not straight into the AdamAddon repo.
 - If something is unclear, ask instead of guessing. That goes for interactive sessions and agent runs alike.

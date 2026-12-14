@@ -1,0 +1,18 @@
+# Unity: commit only Assets/, Packages/ and ProjectSettings/ (plus Tests/ and docs).
+/[Ll]ibrary/
+/[Tt]emp/
+/[Oo]bj/
+/[Bb]uild/
+/[Bb]uilds/
+/[Ll]ogs/
+/[Uu]ser[Ss]ettings/
+/[Mm]emoryCaptures/
+/.vs/
+/.idea/
+# IDE projects that Unity generates
+/*.csproj
+/*.sln
+/*.slnx
+# dotnet test output
+/Tests/bin/
+/Tests/obj/

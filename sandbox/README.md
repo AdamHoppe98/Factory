@@ -15,7 +15,8 @@ agent container ── factory-sandbox (internal, no route out) ── factory-p
 - Containers run as the non-root user `agent`, with no capabilities, `no-new-privileges`, a read-only image, and pids and memory limits.
 - If `~/Developer/wow-ui-source` exists (a clone of the `forever` branch of Gethe/wow-ui-source), it is mounted read-only at `/ref/wow-ui-source`, so the agent can check WoW APIs without network. `start-runner.sh` updates it on the host (T3.3).
 - The runner fetches `issue-N` from the checkout into its own repo (`refs/factory/issue-N`) and pushes from there.
-- The runner's checks (unit tests, luajit) run on a clean checkout of that commit, in a container with `--network none`.
+- The image also has the .NET SDK, with the NuGet packages for `projects/Survivor/Tests` restored at build time (`nuget/Restore.csproj`), because there is no network at run time. Keep its versions equal to the test project's; a runner test checks it.
+- The runner's checks (unit tests, luajit, `dotnet test`) run on a clean checkout of that commit, in a container with `--network none`.
 
 ## Check it by hand
 
