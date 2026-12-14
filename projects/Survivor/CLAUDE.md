@@ -28,6 +28,9 @@ There is no Unity Editor in the agent's container, so nothing checks the Unity c
   - Row 2: impact (bullet hits a monster), 6 frames.
   - Row 3: explosion, 8 frames.
   - Rows top to bottom, so row `r` starts at `y = (3 - r) * 176`. Every effect is centered in its cell: pivot `(0.5, 0.5)`. Same import settings as the player.
+- **Burst ability:** `Assets/Resources/Sprites/Burst.png`, loaded with `Resources.Load<Texture2D>("Sprites/Burst")`. **6 columns × 2 rows, 432 × 432 px per cell** (2592 × 864 px), 12 frames in reading order (row 0 left to right, then row 1). A ring of bullets grows out from the player and fades.
+  - **The player is drawn in every frame** (facing right, gun out), centered in the cell: pivot `(0.5, 0.5)` puts the player on the object's position. Hide the normal player sprite while it plays.
+  - Row `r` starts at `y = (1 - r) * 432`. Same import settings as the player.
 - `images/` (outside `Assets/`, so Unity ignores it) has Adam's source sheets and `make_sheet.py`, which made the grids. Don't change them.
 - Put the frame math (which cell holds frame N of animation A in direction D) in Core, where it can be tested.
 

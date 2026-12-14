@@ -6,7 +6,8 @@ Sources (labels, uneven spacing, 4 rows x 3 animations x 4 frames) -> outputs:
 Each frame is found by its alpha, then placed so the top part (head) is centered and the
 feet are 4 px above the cell's bottom, so animations don't wobble.
   effects:  images/Pixel-Art Projectile Effects Sprite Sheet.png -> Assets/Resources/Sprites/Effects.png
-Usage: python3 make_sheet.py player|monsters|effects   (needs: python3 -m pip install pillow numpy)
+  burst:    images/Chibi Radial Bullet Burst Sprite Sheet.png     -> Assets/Resources/Sprites/Burst.png
+Usage: python3 make_sheet.py player|monsters|effects|burst   (needs: python3 -m pip install pillow numpy)
 """
 import os
 import numpy as np
@@ -97,5 +98,40 @@ def effects():
     print("wrote", path, out.size, "cell", w, h)
 
 
+
+def burst():
+    """Burst ability sheet: 2 rows of 6 frames, the player drawn in each, rings that overlap
+    the next frame. Each pixel goes to the nearest player in its row (found by the white hair),
+    and the player is put in the middle of a square cell."""
+    src = Image.open(os.path.join(HERE, "Chibi Radial Bullet Burst Sprite Sheet.png")).convert("RGBA")
+    px = np.array(src).astype(int)
+    alpha = px[:, :, 3] > 40
+    hair = alpha & (px[:, :, :3].min(axis=2) > 150) & (px[:, :, :3].max(axis=2) - px[:, :, :3].min(axis=2) < 30)
+    guesses = [(168, 185), (462, 185), (777, 185), (1119, 185), (1515, 185), (1944, 185),
+               (190, 538), (548, 538), (907, 538), (1271, 538), (1624, 538), (1966, 538)]
+    anchors = []
+    for gx, gy in guesses:  # hair centroid near each guess
+        ys, xs = np.nonzero(hair[gy - 70:gy + 30, gx - 60:gx + 60])
+        anchors.append((gx - 60 + xs.mean(), gy - 70 + ys.mean()))
+    alpha = px[:, :, 3] > 12  # keeps the soft glow, drops near-invisible noise
+    yy, xx = np.mgrid[0:src.height, 0:src.width]
+    row_of = (yy >= 360).astype(int)  # a pixel only belongs to a frame in its own row
+    dist = np.stack([np.where(row_of == i // 6, (xx - ax) ** 2 + (yy - ay) ** 2, np.inf)
+                     for i, (ax, ay) in enumerate(anchors)])
+    owner = dist.argmin(axis=0)
+    half = max(np.sqrt(dist[i][alpha & (owner == i)].max()) for i in range(len(anchors)))
+    cell = int(np.ceil((2 * half + 8) / 8)) * 8
+    out = Image.new("RGBA", (cell * 6, cell * 2), (0, 0, 0, 0))
+    for i, (ax, ay) in enumerate(anchors):
+        mine = np.array(src)
+        mine[~(alpha & (owner == i))] = 0
+        x0, y0 = int(round(ax)) - cell // 2, int(round(ay)) - cell // 2
+        frame = Image.fromarray(mine).crop((x0, y0, x0 + cell, y0 + cell))
+        out.paste(frame, ((i % 6) * cell, (i // 6) * cell), frame)
+    path = os.path.join(HERE, "..", "Assets", "Resources", "Sprites", "Burst.png")
+    out.save(path)
+    print("wrote", path, out.size, "cell", cell, cell)
+
+
 if __name__ == "__main__":
-    effects() if sys.argv[1] == "effects" else grid(sys.argv[1])
+    {"effects": effects, "burst": burst}.get(sys.argv[1], lambda: grid(sys.argv[1]))()
