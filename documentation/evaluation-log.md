@@ -97,3 +97,22 @@ One entry per task that goes through the factory. This is the raw material for t
 - **Runner checks:** `csharp-tests` passed, `unity-meta` passed. First run of both in production.
 - **Where Adam stepped in:** committing the art, answering the question, testing in Unity. No compile errors in Unity, although the agent never ran Unity.
 - **Takeaway:** a new stack (C#/Unity) worked on the first PR. Assets a task depends on must be committed before approval, and a branch that continues after a question doesn't pick up new `main` commits.
+
+### #46 – Survivor: effects art for shots, hits and kills
+- **Flow:** idea → spec → Approved → PR #47 on the first run, no question → merged. About 8 minutes.
+- **Agent:** +181 lines. Animated bullet that rotates to its direction, plus muzzle flash, impact and explosion that remove themselves. Frame math in `Core/EffectGrid` with tests (17 in total).
+- **Takeaway:** the art was committed and documented before the issue (lesson from #44), and the run needed no help.
+
+### #48 – Survivor: spawn rate (Adam's own small tuning task)
+- **Flow:** first run, a 2-line PR #49 (fire and spawn interval 0.75 s). Review waited 49 minutes (Adam busy), which explains the long total.
+- **Takeaway:** a tiny task costs the same fixed overhead (refine, approve, review) as a big one.
+
+### #50 – Survivor: monsters attack, player has 100 HP
+- **Flow:** first run, PR #52, +132 lines → merged. About 12 minutes.
+- **Agent:** `Core/Health` with tests (21 in total). Monsters stop within 2 units, play the attack animation and hit once per second. HP label, GAME OVER at 0. The agent chose 10 damage per hit and 1 hit per second itself (the idea left them open), and said so in the PR.
+
+### #51 – Survivor: burst ability on Space
+- **Flow:** idea → spec 1 → Adam answered qwen's questions in a comment → spec 2 → Approved → PR #53 on the first run → merged. About 19 minutes.
+- **Spec (qwen3:8b):** spec 2 **lost most of Adam's answers**. It kept "50 damage per wave", but dropped monster HP (50, goblin 75) and "real bullets that stop at the first monster". The agent built what the spec said: every monster within 3 units dies, and monsters have no HP.
+- **Why nobody caught it:** the agent only sees comments made *after* the latest spec as Q&A, and Adam's comment came before spec 2. The review (QA in Unity) checked that the ability worked, not that it matched the answers.
+- **Takeaway:** the weakest link is the local refine model on a spec with many details. A human must compare spec 2 with their own answers before approving. A fix would be to pass every human comment to the agent, not only the ones after the spec.

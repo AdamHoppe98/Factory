@@ -129,7 +129,7 @@ Required, in this order, after Basic B:
 - [x] **T3.2** Safe agent: the agent runs in its own container on a closed Docker network that reaches only the model. Only the runner holds the GitHub token and pushes. (The runner's configurable agent command from T2.2 is where this plugs in.)
 
 Extensions: Adam picks after Basic B.
-- [~] **T3.3** wow-ui-source for the agent (not on the assignment's list, Adam's pick): a read-only copy of the `forever` branch of Gethe/wow-ui-source, cloned and updated on the Mac and mounted at `/ref/wow-ui-source` in the agent container, so the agent can verify WoW APIs without network.
+- [x] **T3.3** wow-ui-source for the agent (not on the assignment's list, Adam's pick): a read-only copy of the `forever` branch of Gethe/wow-ui-source, cloned and updated on the Mac and mounted at `/ref/wow-ui-source` in the agent container, so the agent can verify WoW APIs without network.
 - [x] **T3.4** Metrics (listed extension): `scripts/metrics.py` reads issue events, comments and PRs from GitHub and prints a table per task plus totals: time per stage, runs, questions, stuck, done on the first run, Adam's interventions. Input for the Phase 4 evaluation.
 - Memory in Neo4j (n8n reads and writes it; vector search and graph; the refine step uses it).
 - MCP tool `search_past_tasks` for the agent (n8n MCP Server Trigger, with authentication).
@@ -146,7 +146,7 @@ Extensions: Adam picks after Basic B.
   - Runner check: changed files under `projects/Survivor/` → `dotnet test` (a `csharp-tests` check). Runner tests for it.
   - New Target `projects/Survivor` in the spec template, issue template, `refine.md` (a project description and Play-mode test steps) and `agent.md` (Unity rules: scripts only, no scene YAML, logic in Core with tests). Update `CLAUDE.md`/`README.md`.
   - Smoke test: a tiny factory task that passes the C# check end to end.
-- [~] **T4.1** Run real tasks: 3–5 game tasks that grow the game step by step (player movement → enemies spawn at the edges → auto-gun on the nearest enemy → HP and game over → XP/level-up or difficulty curve), plus 1 AdamAddon task that also closes T3.3. Log every run, then rerun `scripts/metrics.py`.
+- [x] **T4.1** Run real tasks: 3–5 game tasks that grow the game step by step (player movement → enemies spawn at the edges → auto-gun on the nearest enemy → HP and game over → XP/level-up or difficulty curve), plus 1 AdamAddon task that also closes T3.3. Log every run, then rerun `scripts/metrics.py`.
 - [ ] **T4.2** Write the evaluation (where it worked, where it stopped, where Adam stepped in) from `evaluation-log.md`.
 - [ ] **T4.3** Write the report (max 5 pages) in `documentation/report/`.
 
