@@ -89,3 +89,11 @@ One entry per task that goes through the factory. This is the raw material for t
 - **Agent (in the sandbox):** 538-line `Features/TrackPartyBuff.lua`. It followed all three answers (movable display like Tracked/Missing Buffs, checks only outside combat, nothing shown without a tank) and reused the secret-aura guards from `MissingBuffs`. It ran `luajit` itself, which it can only do in the container.
 - **Sandbox evidence:** during the run the proxy saw only `api.anthropic.com`. The checkout has no remote, the runner pushed `issue-38`, and the runner-run `lua-syntax` check passed.
 - **Takeaway:** pointing out the spec's gaps before approval took one comment and saved a `question` round trip.
+
+### #44 – Survivor: player moves, gun fires by itself, monsters spawn (first Unity task, T4.0 end-to-end)
+- **Flow:** Ideas → spec → Approved → the agent asked a `question`: Adam's monster sheet wasn't committed, so the agent couldn't see it. Claude made the monster grid, committed it to `main` and fast-forwarded `issue-44`. Adam answered → second run → PR #45 → Adam pressed Play: everything worked → merged.
+- **Spec (qwen3:8b):** kept all three features in scope (movement, gun, spawning). Asked sensible questions (spawn rate, aiming, camera). One broken checkbox line (`- [`), and an invented AdamAddon-style test step (`/adam debug`) in a Unity task.
+- **Agent:** 21 files, about 630 lines. Core helpers (`Vec2`, `SpriteGrid`, `FacingMath`, `Targeting`, `Cooldown`, `SpawnMath`) with 13 NUnit tests. A `GameController` builds everything in code. It didn't guess the missing art, and asked instead.
+- **Runner checks:** `csharp-tests` passed, `unity-meta` passed. First run of both in production.
+- **Where Adam stepped in:** committing the art, answering the question, testing in Unity. No compile errors in Unity, although the agent never ran Unity.
+- **Takeaway:** a new stack (C#/Unity) worked on the first PR. Assets a task depends on must be committed before approval, and a branch that continues after a question doesn't pick up new `main` commits.
