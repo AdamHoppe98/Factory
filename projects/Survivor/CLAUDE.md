@@ -49,3 +49,4 @@ There is no Unity Editor in the agent's container, so nothing checks the Unity c
 - Core helpers: `Vec2`, `SpriteGrid` (frame math), `FacingMath`, `Targeting`, `Cooldown`, `SpawnMath`, `EffectGrid` (effect frames, angle).
 - Shots use `Effects.png`: looping rotated bullet, muzzle flash on fire, impact where a bullet hits, explosion where a monster dies; one-shot effects remove themselves.
 - Player has 100 HP (`Core/Health`), shown top-left as "HP: N". Monsters within 2 units stop, play the attack animation and deal 10 damage per second each. At 0 HP the game stops and shows GAME OVER.
+- Burst ability on Space (`Core/BurstAbility`): 3 waves in 1.5 s using `Burst.png`, each wave hits monsters within 3 units (50 damage, monsters die from any hit), 10 s cooldown starting when it ends. Player moves and the gun keeps firing meanwhile. Start/end are logged.

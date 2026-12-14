@@ -57,6 +57,9 @@ namespace Survivor.Game
         Sprite[,] _playerSprites;
         Sprite[,] _monsterSprites;
         Sprite[,] _effectSprites; // [effect row, frame]
+        Sprite[] _burstSprites; // 12 frames, reading order
+        readonly BurstAbility _burst = new BurstAbility();
+        SpriteRenderer _burstRenderer;
 
         GameObject _player;
         SpriteRenderer _playerRenderer;
@@ -75,12 +78,73 @@ namespace Survivor.Game
             _effectSprites = LoadEffects();
             _playerSprites = LoadGrid("Sprites/Player", 192, 136);
             _monsterSprites = LoadGrid("Sprites/Monsters", 160, 112);
+            _burstSprites = LoadBurst();
             SetupCamera();
             SetupGround();
 
             _player = new GameObject("Player");
             _playerRenderer = _player.AddComponent<SpriteRenderer>();
             _playerRenderer.sortingOrder = 20;
+
+            var burstGo = new GameObject("Burst");
+            burstGo.transform.SetParent(_player.transform, false);
+            burstGo.transform.localPosition = new Vector3(0, BodyHeight, 0);
+            _burstRenderer = burstGo.AddComponent<SpriteRenderer>();
+            _burstRenderer.sortingOrder = 21;
+            _burstRenderer.enabled = false;
+        }
+
+        // Cuts the burst sheet (6 x 2 cells of 432 px) into 12 centered sprites in reading order.
+        static Sprite[] LoadBurst()
+        {
+            const int cell = 432;
+            var tex = Resources.Load<Texture2D>("Sprites/Burst");
+            if (tex == null)
+            {
+                Debug.LogError("Missing sprite sheet: Sprites/Burst");
+                return null;
+            }
+            tex.filterMode = FilterMode.Point;
+            var sprites = new Sprite[BurstAbility.Frames];
+            for (int f = 0; f < sprites.Length; f++)
+            {
+                var rect = new Rect(BurstAbility.Column(f) * cell, BurstAbility.PixelY(BurstAbility.RowFromTop(f), cell), cell, cell);
+                sprites[f] = Sprite.Create(tex, rect, new Vector2(0.5f, 0.5f), 100f);
+            }
+            return sprites;
+        }
+
+        void UpdateBurst(float dt)
+        {
+            var kb = Keyboard.current;
+            if (kb != null && kb.spaceKey.wasPressedThisFrame && _burst.TryStart())
+                Debug.Log("Burst started at " + _clock.ToString("F2") + " s");
+
+            int waves = _burst.Tick(dt);
+            for (int w = 0; w < waves; w++) BurstWave();
+
+            // The burst sprite includes the player, so hide the normal player sprite while it plays.
+            bool showBurst = _burst.IsActive && _burstSprites != null;
+            _burstRenderer.enabled = showBurst;
+            _playerRenderer.enabled = !showBurst;
+            if (showBurst) _burstRenderer.sprite = _burstSprites[_burst.Frame()];
+
+            if (_burst.JustFinished)
+                Debug.Log("Burst ended at " + _clock.ToString("F2") + " s, cooldown " + BurstAbility.CooldownSeconds + " s");
+        }
+
+        // One wave hits every monster in the ring. Monsters die from any hit, so the 50 damage always kills.
+        void BurstWave()
+        {
+            var origin = PlayerPos + new Vec2(0, BodyHeight);
+            for (int m = _monsters.Count - 1; m >= 0; m--)
+            {
+                var center = MonsterCenter(_monsters[m]);
+                if (!Targeting.Hit(origin, center, BurstAbility.WaveRadius)) continue;
+                SpawnFx(Effect.Explosion, center, 0f);
+                Destroy(_monsters[m].Go);
+                _monsters.RemoveAt(m);
+            }
         }
 
         // ---- setup ----
@@ -198,7 +262,7 @@ namespace Survivor.Game
 
         void Update()
         {
-            if (_playerSprites == null || _monsterSprites == null || _effectSprites == null) return;
+            if (_playerSprites == null || _monsterSprites == null || _effectSprites == null || _burstSprites == null) return;
             float dt = Time.deltaTime;
             _clock += dt;
 
@@ -209,6 +273,7 @@ namespace Survivor.Game
             }
 
             UpdatePlayer(dt);
+            UpdateBurst(dt);
 
             for (int i = _spawn.Tick(dt); i > 0; i--) SpawnMonster();
             for (int i = _fire.Tick(dt); i > 0; i--) FireBullet();
