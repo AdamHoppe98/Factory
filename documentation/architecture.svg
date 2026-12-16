@@ -1,0 +1,139 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 615" width="900" height="615" font-family="Helvetica, Arial, sans-serif" font-size="13">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#555"/>
+    </marker>
+    <style>
+      .box { stroke-width: 1.5; rx: 6; }
+      .human { fill: #fbe8cc; stroke: #d08a2c; }
+      .ai { fill: #e9e0fa; stroke: #7a5cc4; }
+      .orch { fill: #fbe1e6; stroke: #c8546b; }
+      .plain { fill: #f3f4f6; stroke: #8a8f98; }
+      .t { font-weight: bold; font-size: 14px; }
+      .s { fill: #333; font-size: 12px; }
+      .l { fill: #2357c7; font-size: 12px; }
+      .e { stroke: #555; stroke-width: 1.4; fill: none; marker-end: url(#a); }
+      .e2 { stroke: #555; stroke-width: 1.4; fill: none; marker-end: url(#a); marker-start: url(#a); }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="900" height="615" fill="#ffffff"/>
+
+  <!-- Adam -->
+  <rect class="box human" x="20" y="20" width="220" height="80"/>
+  <text class="t" x="35" y="44">Adam (human)</text>
+  <text class="s" x="35" y="64">writes ideas, approves specs,</text>
+  <text class="s" x="35" y="80">answers questions, QA + merge</text>
+
+  <!-- GitHub -->
+  <rect class="box plain" x="20" y="170" width="220" height="200"/>
+  <text class="t" x="35" y="194">GitHub: Factory repo</text>
+  <text class="s" x="35" y="218">issues = specs</text>
+  <text class="s" x="35" y="236">labels = states</text>
+  <text class="s" x="35" y="254">comments = spec + Q&amp;A</text>
+  <text class="s" x="35" y="272">  (factory:spec / question / status)</text>
+  <text class="s" x="35" y="290">branch issue-N</text>
+  <text class="s" x="35" y="308">pull request = result</text>
+  <text class="s" x="35" y="332">projects/AdamAddon (subtree)</text>
+  <text class="s" x="35" y="350">projects/Survivor (Unity)</text>
+
+  <!-- AdamAddon repo -->
+  <rect class="box plain" x="20" y="460" width="220" height="60"/>
+  <text class="t" x="35" y="484">GitHub: AdamAddon repo</text>
+  <text class="s" x="35" y="504">gets the subtree after merge</text>
+
+  <!-- n8n -->
+  <rect class="box orch" x="330" y="170" width="220" height="200"/>
+  <text class="t" x="345" y="194">n8n (Docker, Mac)</text>
+  <text class="s" x="345" y="220">WF1   refine idea → spec</text>
+  <text class="s" x="345" y="240">WF1b  answer → Approved</text>
+  <text class="s" x="345" y="260">WF2   start build</text>
+  <text class="s" x="345" y="280">WF3   track PRs → Done</text>
+  <text class="s" x="345" y="300">WF4   collect results</text>
+  <text class="s" x="345" y="330">only acts on AdamHoppe98</text>
+  <text class="s" x="345" y="348">reaches host: host.docker.internal</text>
+
+  <!-- Ollama -->
+  <rect class="box ai" x="640" y="40" width="240" height="70"/>
+  <text class="t" x="655" y="64">Ollama: qwen3:8b (Mac)</text>
+  <text class="s" x="655" y="84">prompts/refine.md +</text>
+  <text class="s" x="655" y="100">templates/spec-template.md</text>
+
+  <!-- Runner -->
+  <rect class="box plain" x="640" y="170" width="240" height="130"/>
+  <text class="t" x="655" y="194">Runner (Python, :8787, Mac)</text>
+  <text class="s" x="655" y="216">one run at a time, 30 min timeout</text>
+  <text class="s" x="655" y="234">fresh checkout on issue-N</text>
+  <text class="s" x="655" y="252">starts agent, runs own checks</text>
+  <text class="s" x="655" y="270">pushes branch, holds GitHub token</text>
+  <text class="s" x="655" y="288">reports done / question / stuck</text>
+
+  <!-- Sandbox region -->
+  <rect x="330" y="400" width="410" height="185" fill="none" stroke="#8a8f98" stroke-dasharray="6 4" rx="8"/>
+  <text class="s" x="420" y="420" font-style="italic">Docker sandbox (internal network, hardened)</text>
+
+  <rect class="box ai" x="345" y="435" width="200" height="130"/>
+  <text class="t" x="360" y="459">Agent container</text>
+  <text class="s" x="360" y="481">claude -p (Sonnet)</text>
+  <text class="s" x="360" y="499">prompts/agent.md + spec</text>
+  <text class="s" x="360" y="517">only its checkout, no token,</text>
+  <text class="s" x="360" y="535">no git remote, non-root</text>
+  <text class="s" x="360" y="553">ends with JSON status</text>
+
+  <rect class="box plain" x="580" y="435" width="145" height="55"/>
+  <text class="t" x="592" y="457">Egress proxy</text>
+  <text class="s" x="592" y="477">allowlist: 1 host</text>
+
+  <rect class="box plain" x="580" y="505" width="145" height="65"/>
+  <text class="t" x="592" y="527">Check container</text>
+  <text class="s" x="592" y="545">no network: pytest,</text>
+  <text class="s" x="592" y="561">luajit, dotnet test</text>
+
+  <!-- Anthropic -->
+  <rect class="box plain" x="755" y="435" width="100" height="55"/>
+  <text class="t" x="765" y="457">Anthropic</text>
+  <text class="s" x="765" y="477">API :443</text>
+
+  <!-- Edges -->
+  <!-- Adam <-> GitHub -->
+  <path class="e2" d="M80,100 L80,170"/>
+  <text class="l" x="88" y="132">issues, approve,</text>
+  <text class="l" x="88" y="148">answers, merge</text>
+
+  <!-- n8n <-> GitHub -->
+  <path class="e2" d="M330,230 L240,230"/>
+  <text class="l" x="248" y="220">poll 1 min</text>
+  <path class="e" d="M330,300 L240,300"/>
+  <text class="l" x="248" y="292">labels,</text>
+  <text class="l" x="248" y="318">comments, PR</text>
+
+  <!-- n8n -> Ollama -->
+  <path class="e2" d="M520,170 L520,75 L640,75"/>
+  <text class="l" x="528" y="66">WF1 refine</text>
+
+  <!-- n8n <-> Runner -->
+  <path class="e" d="M550,215 L640,215"/>
+  <text class="l" x="556" y="207">WF2 /run</text>
+  <path class="e" d="M640,265 L550,265"/>
+  <text class="l" x="556" y="257">WF4 poll</text>
+  <text class="l" x="556" y="283">result</text>
+
+  <!-- Runner -> GitHub push (route over the top) -->
+  <path class="e" d="M700,170 L700,135 L200,135 L200,170"/>
+  <text class="l" x="300" y="128">runner pushes issue-N</text>
+
+  <!-- Runner -> agent / checks -->
+  <path class="e" d="M680,300 L680,388 L400,388 L400,435"/>
+  <text class="l" x="565" y="382">docker run</text>
+  <path class="e" d="M870,300 L870,600 L652,600 L652,570"/>
+  <text class="l" x="752" y="593">verify commits</text>
+
+  <!-- agent -> proxy -> anthropic -->
+  <path class="e" d="M545,462 L580,462"/>
+  <path class="e" d="M725,462 L755,462"/>
+
+  <!-- GitHub action -->
+  <path class="e" d="M130,370 L130,460"/>
+  <text class="l" x="138" y="412">GitHub Action</text>
+  <text class="l" x="138" y="428">after merge</text>
+</svg>

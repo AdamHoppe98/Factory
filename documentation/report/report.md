@@ -1,22 +1,15 @@
 # A small software factory
 
-Adam Hoppe · Exam project · December 2026 · Repository: `github.com/AdamHoppe98/Factory`
+Adam Hoppe · Exam project · December 2026 · Repository: https://github.com/AdamHoppe98/Factory
 
 ## 1. Architecture and choice of coding agent
 
 I write a rough idea as a GitHub issue. A local LLM rewrites it into a spec, I approve it, a coding agent builds it on its own branch, and I review the pull request. The factory builds three kinds of projects from one repository: the factory itself (Python, n8n JSON), AdamAddon (an existing Lua addon for World of Warcraft) and Survivor (a 2D Unity game in C#, started from an empty folder).
 
-```
-GitHub issues + labels ◄── poll every 1 min ──► n8n (Docker) ── HTTP ──► runner (Python, Mac)
-  specs, states, Q&A                            refine with qwen3:8b       one run at a time, 30 min
-  pull requests = results                       (Ollama, local)            │ docker run
-                                                                           ▼
-                                                agent container: claude -p (Sonnet)
-                                                closed network → proxy → api.anthropic.com only
-```
+![Factory architecture](../architecture.svg)
 
 - **GitHub is the board.** Labels are the states (`Ideas` → `Refining` → `Ready for approval` → `Approved` → `Building` → `Your QA` → `Done`, plus `Waiting for you` and `Stuck`). Comments carry the spec and the Q&A, and every result is a pull request. n8n posts with my account, so every bot comment starts with a hidden marker (`<!-- factory:spec -->`) to tell it apart from my answers.
-- **n8n orchestrates** with four workflows: WF1 refine, WF2 start, WF3 track PRs and WF4 collect results. It polls GitHub, since GitHub can't reach my laptop, and reaches the runner and Ollama at `host.docker.internal`.
+- **n8n orchestrates** with five workflows: WF1 refine, WF1b answers, WF2 start, WF3 track PRs and WF4 collect results. It polls GitHub, since GitHub can't reach my laptop, and reaches the runner and Ollama at `host.docker.internal`.
 - **The runner** does what n8n can't. It makes a fresh checkout on branch `issue-N`, starts the agent with the spec, checks the result, pushes and reports `done`, `question` or `stuck`. It answers n8n at once (`202`), and WF4 polls for the result.
 - **Projects are folders.** AdamAddon is a git subtree (a GitHub Action pushes it back to its own repo after a merge), and Survivor is a plain folder. Every spec names a `Target`, and the agent may only change files inside it.
 
